@@ -10,6 +10,12 @@ how long any entry is.
 
 ---
 
+## 2026-12-26 20:11 UTC — Claude Code
+
+Card widget sources can now be authored: GET/PUT /api/ai/widget-sources/{path}, `widget`/`cards` on page create, and a "Card widget data" editor field, all using the renderer's validation (app/card_data.py). A widget keeps the `source` it names instead of being overwritten; generated sources holding card data are no longer pruned; GET /api/ai/content/index.md returns Home; README documents the format.
+
+Files: app/card_data.py, app/home_widgets.py, app/content.py, app/ai_service.py, app/ai_api.py, app/web.py, app/templates/editor.html, app/templates/home_editor.html, app/templates/_widget_editor.html, app/static/widget_editor.js, tests/test_card_sources.py, tests/test_home_widgets.py, README.md, LOG.md
+
 ## 2026-10-03 07:42 UTC — Claude Code
 
 Generated SSH deploy keys can now be deleted: DELETE /api/admin/backup/deploy-key and DELETE /api/admin/public-site/pages/deploy-key (409 while the linked target uses the key — unlink first), with "Delete deploy key" buttons beside Generate in both forms. Tests added.
@@ -149,15 +155,3 @@ already shows names.
 
 Tests: Ruff and focused admin-console/token tests pass.
 - Files: `app/templates/admin.html`, `LOG.md`
-
-## 2026-09-16 04:05 UTC — Claude Code
-Added `GET /api/admin/tokens`, listing every issued API token across all
-accounts with the owning user's username/display name attached, plus an "All
-tokens (every user)" panel in Settings. Revoking reuses the existing
-per-token revoke endpoint, which already allowed an admin to revoke any
-user's token -- this was the missing way to find it.
-
-Tests: Ruff and focused admin-API/token tests pass; full pytest suite green
-(same pre-existing mkdocs-dependent failures as before).
-- Files: `app/admin_api.py`, `app/templates/admin.html`,
-  `tests/test_admin_api.py`, `LOG.md`
