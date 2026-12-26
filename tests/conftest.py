@@ -24,6 +24,7 @@ def app_env(tmp_path: Path):
         backup_config_path=tmp_path / "data" / "backup_config.json",
         ssh_archive_config_path=tmp_path / "data" / "ssh_archive.json",
         theme_config_path=tmp_path / "data" / "theme.json",
+        branding_config_path=tmp_path / "data" / "branding.json",
         smtp_config_path=tmp_path / "data" / "smtp.json",
         api_token_secret="test-secret-that-is-long-and-random-enough",
     )
