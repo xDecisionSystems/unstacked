@@ -208,6 +208,12 @@ class HomeVisibilityUpdate(BaseModel):
     public: bool
 
 
+class PublicMenuSetting(BaseModel):
+    """Which menu the public header shows."""
+
+    mode: Literal["widgets", "books", "both"]
+
+
 class PublicSiteResponse(BaseModel):
     """Sanitized filtered-publication state for the Settings page."""
 
@@ -1838,6 +1844,25 @@ def _pages_status(request: Request) -> PagesStatusResponse:
         last_success_at=publisher.last_success_at,
         last_error=publisher.last_error,
     )
+
+
+@router.get("/public-site/menu", response_model=PublicMenuSetting)
+def read_public_menu(request: Request, actor: AdminActor) -> PublicMenuSetting:
+    return PublicMenuSetting(mode=_content(request).home_menu_mode())
+
+
+@router.put("/public-site/menu", response_model=PublicMenuSetting, dependencies=CsrfGuard)
+def update_public_menu(
+    payload: PublicMenuSetting, request: Request, actor: AdminActor
+) -> PublicMenuSetting:
+    """Choose the public header menu; the commit starts a public site build."""
+
+    try:
+        commit = _content(request).set_home_menu_mode(payload.mode, actor)
+    except ContentError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    _audit("admin.public_site.menu", actor, mode=payload.mode, commit=commit)
+    return payload
 
 
 @router.get("/public-site/pages", response_model=PagesStatusResponse)

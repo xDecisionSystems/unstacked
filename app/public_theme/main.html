@@ -1,4 +1,4 @@
-{#- Public build only: the header menu is made of the Home widgets' link names.
+{#- Public build only: the Home widgets' menu entries, then the books if asked for.
     MkDocs does not autoescape, so every value from content is escaped here. -#}
 {% extends "base.html" %}
 
@@ -19,6 +19,7 @@
     <li class="nav-item"><a class="nav-link" href="{{ home }}#{{ entry.anchor|e }}">{{ entry.name|e }}</a></li>
 {%- endfor %}
 </ul>
+{%- if config.extra.unstacked_book_menu %}{{ super() }}{% endif %}
 {%- endblock %}
 
 {#- Previous/Next walk the books; they only crowd the home page's menu. #}

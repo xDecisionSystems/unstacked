@@ -191,14 +191,14 @@ def menu(html):
 
 
 def test_header_menu_follows_widget_order_and_names(site):
-    join = site.source("hiring-cards", link_name="Join xDS", **CARDS)
-    about = site.source("about", "## About the lab", link_name="About <us>")
-    unnamed = site.source("news", "News.")
-    broken = site.source("odd", "Odd.", link_name=["not", "text"])
+    join = site.source("hiring-cards", link_name="Join xDS", include_in_menu=True, **CARDS)
+    about = site.source("about", "## About", link_name="About <us>", include_in_menu=True)
+    unticked = site.source("news", "News.", link_name="News")
+    broken = site.source("odd", "Odd.", include_in_menu="yes please")
     site.widgets(
         [
             widget("about", "text", source=about),
-            widget("news", "text", source=unnamed),
+            widget("news", "text", source=unticked),
             widget("hiring", "switching-cards", source=join),
             widget("odd", "text", source=broken),
             widget("picks", "featured", title="Nothing public"),
@@ -218,7 +218,7 @@ def test_header_menu_follows_widget_order_and_names(site):
 
 
 def test_anchor_survives_new_title_and_link_name(site):
-    source = site.source("hiring-cards", link_name="Join xDS", **CARDS)
+    source = site.source("hiring-cards", link_name="Join xDS", include_in_menu=True, **CARDS)
     site.widgets([widget("hiring", "data-cards", source=source)])
     assert menu(site.build()) == [("Join xDS", "#hiring")]
 
@@ -230,8 +230,8 @@ def test_anchor_survives_new_title_and_link_name(site):
     assert "Work here" in section(html, "hiring")
 
 
-def test_without_link_names_the_theme_menu_is_unchanged(site):
-    source = site.source("hiring-cards", **CARDS)
+def test_without_ticked_widgets_the_theme_menu_is_unchanged(site):
+    source = site.source("hiring-cards", link_name="Join xDS", **CARDS)
     site.widgets([widget("hiring", "data-cards", source=source)])
 
     html = site.build()
@@ -240,8 +240,8 @@ def test_without_link_names_the_theme_menu_is_unchanged(site):
     assert "dropdown-toggle" in html  # the theme's book menu
 
 
-def test_named_widget_menu_replaces_book_menu_and_works_with_only_home(site):
-    source = site.source("hiring-cards", link_name="Join xDS", **CARDS)
+def test_widget_menu_replaces_book_menu_and_works_with_only_home(site):
+    source = site.source("hiring-cards", link_name="Join xDS", include_in_menu=True, **CARDS)
     site.widgets([widget("hiring", "data-cards", source=source)])
     assert "dropdown-toggle" not in site.build()
 
@@ -250,10 +250,102 @@ def test_named_widget_menu_replaces_book_menu_and_works_with_only_home(site):
     widgets = [widget("about", "text", source="widget-sources/home-about.md")]
     site.widgets(widgets)
     site.content.ensure_widget_sources("index.md", widgets, site.admin)
-    site.front_matter("widget-sources/home-about.md", link_name="About")
+    site.front_matter(
+        "widget-sources/home-about.md", link_name="About", include_in_menu=True
+    )
     file = site.content.docs / "widget-sources" / "home-about.md"
     file.write_text(file.read_text("utf-8") + "Hello.\n", "utf-8")
 
     html = site.build()
     assert menu(html) == [("About", "#about")]
     assert html.count('data-bs-target="#navbar-collapse"') == 1
+
+
+def test_menu_label_falls_back_to_the_widget_title(site):
+    cards = site.source("hiring-cards", include_in_menu=True, **CARDS)
+    about = site.source("about", "About.", include_in_menu=True)
+    widgets = [
+        widget("hiring", "data-cards", source=cards),
+        widget("about", "text", source=about),
+        widget("mission-statement", "text", source="widget-sources/home-mission-statement.md"),
+        widget("line", "horizontal-rule"),
+        widget("picks", "featured", title="Highlights"),
+    ]
+    site.widgets(widgets)
+    site.content.ensure_widget_sources("index.md", widgets, site.admin)
+    generated = "widget-sources/home-mission-statement.md"
+    site.front_matter(generated, include_in_menu=True)
+    file = site.content.docs / generated
+    file.write_text(file.read_text("utf-8") + "Our mission.\n", "utf-8")
+    site.content.feature_on_home("website", "picks", site.admin)
+
+    html = site.build()
+
+    assert menu(html) == [
+        ("Join the Lab", "#hiring"),
+        ("About", "#about"),
+        ("Mission Statement", "#mission-statement"),
+    ]
+
+
+def menu_site(site, mode):
+    source = site.source("hiring-cards", link_name="Join xDS", include_in_menu=True, **CARDS)
+    site.widgets([widget("hiring", "data-cards", source=source)])
+    if mode:
+        site.content.set_home_menu_mode(mode, site.admin)
+    html = site.build()
+    navbar = html[html.index('id="navbar-collapse"') : html.index('class="modal')]
+    return html, navbar
+
+
+@pytest.mark.parametrize(
+    ("mode", "widgets", "books"),
+    [(None, True, False), ("widgets", True, False), ("books", False, True), ("both", True, True)],
+)
+def test_menu_mode_chooses_the_header_menu(site, mode, widgets, books):
+    html, navbar = menu_site(site, mode)
+
+    assert bool(menu(html)) is widgets
+    assert ("dropdown-toggle" in navbar) is books
+    if widgets and books:
+        assert navbar.index("unstacked-menu") < navbar.index("dropdown-toggle")
+
+
+def test_saving_home_keeps_the_menu_mode(site):
+    site.content.set_home_menu_mode("both", site.admin)
+    site.widgets([])
+
+    assert site.content.read_home_page()[0]["public_menu"] == "both"
+
+
+CODE = "```python\ndef add(a):\n    return a + 1\n```\n"
+
+
+def test_fenced_code_is_coloured_on_public_pages_and_widgets(site):
+    site.content.create_page("website", "Code", "code", CODE, [], False, site.admin)
+    source = site.source("snippet", CODE)
+    site.widgets([widget("snippet", "text", source=source)])
+
+    html = site.build()
+    page = (site.destination / "website" / "code" / "index.html").read_text("utf-8")
+
+    for document in (page, section(html, "snippet")):
+        assert 'class="codehilite"' in document
+        assert '<span class="k">def</span>' in document
+    assert "_unstacked/code.css" in page
+    css = (site.destination / "_unstacked" / "code.css").read_text("utf-8")
+    assert ".codehilite .k" in css and '[data-bs-theme="dark"]' in css
+
+
+def test_published_pages_reference_nothing_external(site):
+    site.content.create_page("website", "Code", "code", CODE, [], False, site.admin)
+    site.build()
+
+    external = re.compile(
+        r"<(?:script[^>]+src|link[^>]+href)=[\"'](?:https?:)?//(?![^>]*rel=[\"']canonical)"
+    )
+    for page in site.destination.rglob("*.html"):
+        assert not external.search(page.read_text("utf-8")), page
+    for sheet in site.destination.rglob("*.css"):
+        text = re.sub(r"/\*.*?\*/", "", sheet.read_text("utf-8"), flags=re.S)
+        assert not re.search(r"(?:url\(|@import\s)\s*[\"']?(?:https?:)?//", text), sheet
