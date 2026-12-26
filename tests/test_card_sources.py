@@ -486,3 +486,105 @@ def test_webmaster_edits_the_link_name_in_the_page_editor(env):
     assert response.status_code == 303
     assert "link_name" not in _metadata(env, path)
     assert _metadata(env, path)["cards"] == HIRING["cards"]
+
+
+# -- include in menu ---------------------------------------------------------
+
+
+def test_include_in_menu_defaults_to_false_and_is_set_through_the_api(env):
+    path = "website/hiring-cards.md"
+    assert _put(env, path, HIRING).status_code == 201
+    assert _metadata(env, path)["include_in_menu"] is False
+
+    sha = env["content"].page_blob_sha(path)
+    assert _put(env, path, {"include_in_menu": True, "base_blob_sha": sha}).status_code == 200
+    metadata = _metadata(env, path)
+    assert metadata["include_in_menu"] is True
+    assert metadata["cards"] == HIRING["cards"]
+
+    got = env["client"].get(f"/api/ai/widget-sources/{path}", headers=env["webmaster"]).json()
+    assert got["include_in_menu"] is True
+    # A client that does not know the key leaves it alone.
+    updated = _put(env, path, {**HIRING, "base_blob_sha": got["base_blob_sha"]})
+    assert updated.status_code == 200
+    assert _metadata(env, path)["include_in_menu"] is True
+
+
+@pytest.mark.parametrize("bad", ["yes", "false", 1, ["true"]])
+def test_include_in_menu_must_be_a_boolean(env, bad):
+    response = _put(env, "website/hiring-cards.md", {**HIRING, "include_in_menu": bad})
+
+    assert response.status_code == 422
+    assert not (env["content"].docs / "website" / "hiring-cards.md").exists()
+
+
+def test_a_reader_cannot_set_include_in_menu(env):
+    _put(env, "website/hiring-cards.md", HIRING)
+    sha = env["content"].page_blob_sha("website/hiring-cards.md")
+
+    body = {"include_in_menu": True, "base_blob_sha": sha}
+    assert _put(env, "website/hiring-cards.md", body, who="reader").status_code in {403, 404}
+    assert _metadata(env, "website/hiring-cards.md")["include_in_menu"] is False
+
+
+def test_webmaster_cannot_set_include_in_menu_outside_their_books(env):
+    sha = env["content"].page_blob_sha("private/secret.md")
+
+    body = {"include_in_menu": True, "base_blob_sha": sha}
+    assert _put(env, "private/secret.md", body).status_code in {403, 404}
+    assert "include_in_menu" not in _metadata(env, "private/secret.md")
+
+
+def test_page_create_accepts_include_in_menu(env):
+    response = env["client"].post(
+        "/api/ai/books/website/pages",
+        json={"title": "News", "slug": "news", "markdown": "News.", "include_in_menu": True},
+        headers=env["webmaster"],
+    )
+
+    assert response.status_code == 201
+    assert _metadata(env, "website/news.md")["include_in_menu"] is True
+
+
+def test_generated_widget_sources_state_include_in_menu(env):
+    widgets = [{"id": "about", "type": "text", "config": {}}]
+    assert _save_home(env, widgets).status_code == 303
+
+    (source,) = _home_sources(env)
+    assert _metadata(env, source)["include_in_menu"] is False
+
+
+def test_webmaster_ticks_include_in_menu_in_the_page_editor(env):
+    path = "website/hiring-cards.md"
+    _put(env, path, HIRING)
+    client = env["client"]
+    _login(client, "webmaster")
+    box = r'<input[^>]*type="checkbox"[^>]*name="include_in_menu"[^>]*>'
+
+    def save(value):
+        editor = client.get("/pages/website/hiring-cards/edit")
+        sha = re.search(r'name="base_blob_sha" value="([0-9a-f]+)"', editor.text).group(1)
+        data = {"csrf_token": _csrf_from(editor.text), "base_blob_sha": sha, "markdown": "Body."}
+        # A browser sends the hidden "off", then "on" when the box is ticked.
+        if value is not None:
+            data["include_in_menu"] = value
+        response = client.post(
+            "/pages/website/hiring-cards/edit", data=data, follow_redirects=False
+        )
+        assert response.status_code == 303
+        return client.get("/pages/website/hiring-cards/edit").text
+
+    editor = client.get("/pages/website/hiring-cards/edit").text
+    assert "Include in menu" in editor
+    assert "checked" not in re.search(box, editor).group(0)
+
+    editor = save("on")
+    assert _metadata(env, path)["include_in_menu"] is True
+    assert "checked" in re.search(box, editor).group(0)
+
+    save(None)  # a form without the field changes nothing
+    assert _metadata(env, path)["include_in_menu"] is True
+
+    save("off")
+    assert _metadata(env, path)["include_in_menu"] is False
+    assert _metadata(env, path)["cards"] == HIRING["cards"]

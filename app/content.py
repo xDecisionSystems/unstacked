@@ -408,8 +408,9 @@ Card widgets (`data-cards`, `switching-cards`) read the `widget` and `cards`
 front matter of a source page, never its body:
 
 - `GET /api/ai/widget-sources/{path}` returns that data and `base_blob_sha`.
-- Any widget source page may also set `link_name` (its name in the public
-  site's header menu); send it to the same endpoint.
+- Any widget source page may set `include_in_menu` (true or false, default
+  false) to put its widget in the public site's header menu, and `link_name`
+  as the label there (else the widget's title); send them to the same endpoint.
 - `PUT /api/ai/widget-sources/{path}` with `{"widget": {...}, "cards": [...]}`
   creates the page, or updates it when `base_blob_sha` is sent. Dates are
   strings.
@@ -505,6 +506,9 @@ def _validate_widget_entries(widgets: list) -> list[dict]:
     return validated
 
 
+# The public header: the widget menu, the theme's book menu, or both.
+MENU_MODES = ("widgets", "books", "both")
+DEFAULT_MENU_MODE = "widgets"
 SOURCE_WIDGET_TYPES = frozenset({"text", "data-cards", "switching-cards"})
 
 
@@ -1089,6 +1093,7 @@ class ContentRepository:
         card_image: str | None = None,
         card_data: dict | None = None,
         link_name: str | None = None,
+        include_in_menu: bool | None = None,
     ) -> CreatedContent:
         parent = self._validate_page_parent(parent)
         slug = make_slug(title, requested_slug)
@@ -1115,6 +1120,8 @@ class ContentRepository:
             metadata.update(card_data or {})
             if link_name:
                 metadata["link_name"] = link_name
+            if include_in_menu is not None:
+                metadata["include_in_menu"] = include_in_menu
             serialized = new_page(markdown, metadata)
             self._check_serialized_size(serialized)
             try:
@@ -1175,6 +1182,7 @@ class ContentRepository:
                     "tags": [],
                     "draft": True,
                     "widget_source": True,
+                    "include_in_menu": False,
                 }
                 atomic_write_confined(
                     self.docs,
@@ -1230,6 +1238,7 @@ class ContentRepository:
         widgets: list[dict] | None = None,
         card_data: dict | None = None,
         link_name: str | None = None,
+        include_in_menu: bool | None = None,
     ) -> str:
         """Rewrite a page body and its editable metadata as one commit.
 
@@ -1311,6 +1320,8 @@ class ContentRepository:
                             k: v for k, v in document.raw_metadata.items() if k != "link_name"
                         },
                     )
+                if include_in_menu is not None:
+                    metadata["include_in_menu"] = include_in_menu
                 # Repair app metadata a hand-authored page never had, rather than
                 # serializing the nulls the tolerant reader substitutes for it.
                 metadata.update(self._repaired_metadata(document, actor, now))
@@ -1468,6 +1479,12 @@ class ContentRepository:
         *file*, never a container.
         """
 
+        message = f"Make home page {'public' if public else 'private'}"
+        return self._set_home_setting("public", public, actor, message)
+
+    def _set_home_setting(self, key: str, value: object, actor: User, message: str) -> str:
+        """Commit one front-matter value of Home, leaving the rest as it is."""
+
         with self.git.write_lock():
             tree = ConfinedTree(self.docs)
             try:
@@ -1480,7 +1497,7 @@ class ContentRepository:
                 raise ContentMissing("home page not found") from exc
             document = parse_page(original, default_title=_LEGACY_HOME_TITLE)
             now = datetime.now(timezone.utc).isoformat()
-            metadata = {"public": public, "updated_at": now}
+            metadata = {key: value, "updated_at": now}
             metadata.update(self._repaired_metadata(document, actor, now))
             serialized = serialize_page(document, metadata=metadata)
             try:
@@ -1489,11 +1506,27 @@ class ContentRepository:
                     [f"docs/{HOME_PAGE_RELATIVE}"],
                     name=actor.display_name,
                     email=actor.email,
-                    message=f"Make home page {'public' if public else 'private'}",
+                    message=message,
                 )
             except Exception:
                 tree.write_text(HOME_PAGE_RELATIVE, original, overwrite=True)
                 raise
+
+    def home_menu_mode(self) -> str:
+        """Which menu the public header shows; see :data:`MENU_MODES`."""
+
+        metadata, _markdown, _raw = self.read_home_page()
+        mode = metadata.get("public_menu")
+        return mode if mode in MENU_MODES else DEFAULT_MENU_MODE
+
+    def set_home_menu_mode(self, mode: str, actor: User) -> str:
+        """Store the public header's menu mode in Home's front matter."""
+
+        if mode not in MENU_MODES:
+            raise ContentError(f"menu mode must be one of {', '.join(MENU_MODES)}")
+        return self._set_home_setting(
+            "public_menu", mode, actor, f"Set public header menu to {mode}"
+        )
 
     def reset_home_page_to_starter(self, actor: User) -> str:
         """Discard the Home page's current body/widgets and restore the starter.

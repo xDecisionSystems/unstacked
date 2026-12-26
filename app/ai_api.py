@@ -20,7 +20,7 @@ from fastapi import (
 )
 from fastapi.openapi.utils import get_openapi
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import and_, delete, or_
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
@@ -256,7 +256,10 @@ class PageCreate(ContainerCreate):
     )
     link_name: str | None = Field(
         default=None,
-        description="Short name of this source's widget in the public header menu.",
+        description="Label of this source's widget in the public menu; else the widget title.",
+    )
+    include_in_menu: StrictBool | None = Field(
+        default=None, description="Put this source's widget in the public header menu."
     )
 
 
@@ -267,7 +270,11 @@ class CardSourceWrite(BaseModel):
     )
     link_name: str | None = Field(
         default=None,
-        description="The widget's name in the public header menu; an empty string removes it.",
+        description="The widget's label in the public header menu; an empty string removes it.",
+    )
+    include_in_menu: StrictBool | None = Field(
+        default=None,
+        description="Put the widget in the public header menu; false on a new source.",
     )
 
     widget: dict[str, Any] | None = Field(
@@ -880,6 +887,7 @@ def _create_page(parent: str, payload: PageCreate, request: Request, user: User)
                     widget=payload.widget,
                     cards=payload.cards,
                     link_name=payload.link_name,
+                    include_in_menu=payload.include_in_menu,
                 )
             )
     except (AccessDenied, ContentError, UnsafePath) as exc:

@@ -1,5 +1,10 @@
 from app.acl import AccessDenied, AuthorizationContext
-from app.card_data import parse_card_data, parse_link_name, resolve_card_target
+from app.card_data import (
+    parse_card_data,
+    parse_include_in_menu,
+    parse_link_name,
+    resolve_card_target,
+)
 from app.content import (
     ASSETS_ROOT,
     AssetContent,
@@ -106,12 +111,16 @@ class AIContentService:
         widget: object = None,
         cards: object = None,
         link_name: object = None,
+        include_in_menu: object = None,
     ) -> CreatedContent:
         parent = authorization.require_write(parent)
         target = f"{parent}/{make_slug(title, slug)}.md"
         authorization.reject_orphaned_exact_grant(target)
         card_data = None
+        include_in_menu = self.check_include_in_menu(include_in_menu)
         if widget is not None or cards is not None:
+            # A card page is a widget source, so it states the option outright.
+            include_in_menu = bool(include_in_menu)
             card_data = self.check_card_data(authorization, widget, cards)
         return self.content.create_page(
             parent,
@@ -124,12 +133,20 @@ class AIContentService:
             card_image=card_image,
             card_data=card_data,
             link_name=self.check_link_name(link_name),
+            include_in_menu=include_in_menu,
         )
 
     @staticmethod
     def check_link_name(value: object) -> str | None:
         try:
             return parse_link_name(value)
+        except ValueError as exc:
+            raise ContentError(str(exc)) from exc
+
+    @staticmethod
+    def check_include_in_menu(value: object) -> bool | None:
+        try:
+            return parse_include_in_menu(value)
         except ValueError as exc:
             raise ContentError(str(exc)) from exc
 
@@ -171,6 +188,7 @@ class AIContentService:
             "title": metadata.get("title"),
             "draft": metadata.get("draft"),
             "link_name": metadata.get("link_name"),
+            "include_in_menu": metadata.get("include_in_menu") is True,
             "widget": metadata.get("widget"),
             "cards": metadata.get("cards"),
             "markdown": markdown,
@@ -189,11 +207,12 @@ class AIContentService:
         draft: bool | None,
         base_blob_sha: str | None,
         link_name: object = None,
+        include_in_menu: object = None,
     ) -> tuple[bool, str]:
         """Create or update one widget source; return (created, commit).
 
-        Without ``widget`` and ``cards`` (a text source, or only renaming the
-        menu link) any card data already on the page is left alone.
+        Without ``widget`` and ``cards`` (a text source, or only changing the
+        menu settings) any card data already on the page is left alone.
 
         Home's generated sources take Home's write permission and can only be
         updated, since saving Home is what creates them.
@@ -205,9 +224,11 @@ class AIContentService:
         if not is_card_source_path(path):
             raise ContentError("a card source looks like website/hiring-cards.md")
         card_data = None
-        if widget is not None or cards is not None or (link_name is None and markdown is None):
+        only_settings = any(value is not None for value in (link_name, include_in_menu, markdown))
+        if widget is not None or cards is not None or not only_settings:
             card_data = self.check_card_data(authorization, widget, cards)
         link_name = self.check_link_name(link_name)
+        include_in_menu = self.check_include_in_menu(include_in_menu)
         try:
             metadata, body, _raw = self.content.read_page(path)
         except ContentMissing:
@@ -228,6 +249,7 @@ class AIContentService:
                 authorization.user,
                 card_data=card_data,
                 link_name=link_name,
+                include_in_menu=bool(include_in_menu),
             )
             return True, created.commit
         if base_blob_sha is None:
@@ -243,6 +265,7 @@ class AIContentService:
             base_blob_sha=base_blob_sha,
             card_data=card_data,
             link_name=link_name,
+            include_in_menu=include_in_menu,
         )
         return False, commit
 

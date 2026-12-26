@@ -568,6 +568,19 @@ def _submitted_link_name(form: dict[str, str], metadata: dict) -> str | None:
     return parse_link_name(submitted)
 
 
+def _include_in_menu_field(metadata: dict) -> str:
+    return "on" if metadata.get("include_in_menu") is True else "off"
+
+
+def _submitted_include_in_menu(form: dict[str, str], metadata: dict) -> bool | None:
+    """The "Include in menu" checkbox; ``None`` leaves it unchanged."""
+
+    submitted = form.get("include_in_menu")
+    if submitted is None or submitted == _include_in_menu_field(metadata):
+        return None
+    return submitted == "on"
+
+
 def _card_data_yaml(metadata: dict) -> str:
     data = {key: metadata[key] for key in CARD_DATA_KEYS if key in metadata}
     return yaml.safe_dump(data, sort_keys=False, allow_unicode=True) if data else ""
@@ -1282,6 +1295,7 @@ def _editor_context(
             "card_image": str(metadata.get("card_image") or ""),
             "card_data": _card_data_yaml(metadata),
             "link_name": _link_name_field(metadata),
+            "include_in_menu": _include_in_menu_field(metadata),
             "widgets": metadata.get("widgets") if isinstance(metadata.get("widgets"), list) else [],
         }
     elif form is not None and "widgets" not in form:
@@ -1550,6 +1564,7 @@ async def save_page(
                 "widgets": widgets,
                 "card_data": _submitted_card_data(request, authorization, target, form),
                 "link_name": _submitted_link_name(form, metadata),
+                "include_in_menu": _submitted_include_in_menu(form, metadata),
             }
             fields = (
                 form.get("markdown", ""),
