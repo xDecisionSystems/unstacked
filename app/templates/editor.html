@@ -19,6 +19,14 @@
        a sibling, associated only via for/id. -->
   <label for="markdown-editor">Markdown</label>
   <textarea id="markdown-editor" name="markdown">{{ form.markdown }}</textarea>
+  {% if editing_path %}
+  <details {% if form.card_data %}open{% endif %}>
+    <summary>Card widget data</summary>
+    <p class="tag-help">Only for pages used by a data-cards or switching-cards widget: YAML with <code>widget</code> (title, text, filters) and <code>cards</code> (title, text, label, date, url, target, filters). Quote dates. See the README for examples.</p>
+    <label for="card-data">Card data (YAML)</label>
+    <textarea id="card-data" name="card_data" rows="16" spellcheck="false">{{ form.card_data or '' }}</textarea>
+  </details>
+  {% endif %}
   {% if editing_path %}{% set widget_form = form %}{% include "_widget_editor.html" %}{% endif %}
   <div class="form-actions"><button type="submit">Save</button>{% if editing_path %}<a class="button" href="/pages/{{ editing_path.removesuffix('.md') }}">Cancel</a>{% endif %}</div>
 </form>

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qsl, urlencode
 
+import yaml
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
@@ -43,6 +44,7 @@ from app import branding, mailer, smtp_config, theme, theme_config
 from app.acl import AccessDenied, AuthorizationContext
 from app.assets import AssetTooLarge, UnsupportedAsset, detect_image
 from app.auth import client_identifier, hash_password, revoke_all_api_tokens
+from app.card_data import CARD_DATA_KEYS
 from app.content import (
     SOURCE_WIDGET_TYPES,
     ContentConflict,
@@ -50,7 +52,9 @@ from app.content import (
     ContentExists,
     ContentMissing,
     ContentRepository,
+    is_widget_source_path,
     widget_entries_for_location,
+    widget_source_path,
 )
 from app.default_groups import sync_admin_membership
 from app.export import ExportError, StaticExportRunner
@@ -476,10 +480,83 @@ def _redisplay_widgets(form: dict[str, str]) -> list[dict]:
         return []
 
 
-def _generated_widget_entries(location: str, form: dict[str, str]) -> list[dict]:
-    """Ignore client-selected source paths in favor of stable generated ones."""
+def _submitted_widget_entries(
+    content: ContentRepository,
+    authorization: AuthorizationContext,
+    location: str,
+    form: dict[str, str],
+    previous: object,
+) -> list[dict]:
+    """Canonicalize a submitted widget layout, keeping the sources it names.
 
-    return widget_entries_for_location(location, _widgets_from_form(form))
+    A source that is new to this widget must be a page the editor can read. An
+    unchanged one is left alone, so one editor's choice never blocks another's
+    save -- except a generated source that no longer exists (its book or page
+    was renamed), which is generated again.
+    """
+
+    stored = {
+        entry.id: entry.config.get("source") for entry in parse_widget_entries(previous)[0]
+    }
+    requested = _widgets_from_form(form)
+    for index, entry in enumerate(requested):
+        config = entry.get("config") if isinstance(entry, dict) else None
+        if not isinstance(config, dict):
+            continue
+        source = config.get("source")
+        if (
+            source
+            and isinstance(source, str)
+            and source == stored.get(entry.get("id"))
+            and is_widget_source_path(source)
+            and not (content.docs / source).is_file()
+        ):
+            requested[index] = {
+                **entry,
+                "config": {k: v for k, v in config.items() if k != "source"},
+            }
+    widgets = widget_entries_for_location(location, requested)
+    for widget in widgets:
+        if widget["type"] not in SOURCE_WIDGET_TYPES:
+            continue
+        source = widget["config"]["source"]
+        if source in (stored.get(widget["id"]), widget_source_path(location, widget["id"])):
+            continue
+        permission_path = "index.md" if is_home_widget_source(source) else source
+        readable = authorization.policy.decide(permission_path).can_read
+        if not readable or not (content.docs / source).is_file():
+            raise ContentError(f"widget '{widget['id']}' source page {source} could not be read")
+    return widgets
+
+
+def _submitted_card_data(
+    request: Request, authorization: AuthorizationContext, path: str, form: dict[str, str]
+) -> dict | None:
+    """The editor's card data field as front matter; ``None`` leaves it unchanged."""
+
+    submitted = form.get("card_data")
+    if submitted is None:
+        return None
+    submitted = submitted.replace("\r\n", "\n")
+    metadata, _markdown, _raw = request.app.state.content.read_page(path)
+    if submitted.strip() == _card_data_yaml(metadata).strip():
+        return None
+    try:
+        data = yaml.safe_load(submitted) if submitted.strip() else {}
+    except yaml.YAMLError as exc:
+        raise ContentError(f"card widget data is not valid YAML: {exc}") from exc
+    if data == {}:
+        return {}
+    if not isinstance(data, dict) or set(data) - set(CARD_DATA_KEYS):
+        raise ContentError("card widget data may only hold 'widget' and 'cards'")
+    return request.app.state.ai_service.check_card_data(
+        authorization, data.get("widget"), data.get("cards")
+    )
+
+
+def _card_data_yaml(metadata: dict) -> str:
+    data = {key: metadata[key] for key in CARD_DATA_KEYS if key in metadata}
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True) if data else ""
 
 
 def _ensure_widget_sources_best_effort(
@@ -1064,14 +1141,23 @@ async def save_book_description(
     form = await _read_form(request, max_bytes=request.app.state.settings.max_page_bytes + 16_384)
     with Session(request.app.state.engine) as session:
         try:
-            widgets = _generated_widget_entries(book_slug, form)
+            authorization = _authorization(session, user)
+            authorization.require_write(book_slug)
+            content = request.app.state.content
+            widgets = _submitted_widget_entries(
+                content,
+                authorization,
+                book_slug,
+                form,
+                read_navigation(content.docs / book_slug / ".pages").values.get("widgets"),
+            )
             request.app.state.ai_service.set_book_description(
-                _authorization(session, user),
+                authorization,
                 path=book_slug,
                 markdown=form.get("markdown", ""),
                 widgets=widgets,
             )
-        except (AccessDenied, ContentError, UnsafePath, ValueError) as exc:
+        except (AccessDenied, ContentError, NavigationError, UnsafePath, ValueError) as exc:
             return _book_editor_context(
                 request,
                 session,
@@ -1180,6 +1266,7 @@ def _editor_context(
             "base_blob_sha": content.page_blob_sha(path),
             "parent": path.rsplit("/", 1)[0],
             "card_image": str(metadata.get("card_image") or ""),
+            "card_data": _card_data_yaml(metadata),
             "widgets": metadata.get("widgets") if isinstance(metadata.get("widgets"), list) else [],
         }
     elif form is not None and "widgets" not in form:
@@ -1434,31 +1521,29 @@ async def save_page(
     target = page_path if page_path.endswith(".md") else f"{page_path}.md"
     with Session(request.app.state.engine) as session:
         try:
-            widgets = _generated_widget_entries(target, form)
             authorization = _authorization(session, user)
-            if is_home_widget_source(target):
-                authorization.require_write("index.md")
-                request.app.state.content.update_page(
-                    target,
-                    form.get("markdown", ""),
-                    _tags(form.get("tags", "")),
-                    form.get("draft") == "on",
-                    user,
-                    base_blob_sha=form.get("base_blob_sha", ""),
-                    card_image=form.get("card_image") or None,
-                    widgets=widgets,
-                )
+            home_source = is_home_widget_source(target)
+            authorization.require_write("index.md" if home_source else target)
+            content = request.app.state.content
+            metadata, _markdown, _raw = content.read_page(target)
+            widgets = _submitted_widget_entries(
+                content, authorization, target, form, metadata.get("widgets")
+            )
+            changes = {
+                "base_blob_sha": form.get("base_blob_sha", ""),
+                "card_image": form.get("card_image") or None,
+                "widgets": widgets,
+                "card_data": _submitted_card_data(request, authorization, target, form),
+            }
+            fields = (
+                form.get("markdown", ""),
+                _tags(form.get("tags", "")),
+                form.get("draft") == "on",
+            )
+            if home_source:
+                content.update_page(target, *fields, user, **changes)
             else:
-                request.app.state.ai_service.update_page(
-                    authorization,
-                    target,
-                    form.get("markdown", ""),
-                    _tags(form.get("tags", "")),
-                    form.get("draft") == "on",
-                    base_blob_sha=form.get("base_blob_sha", ""),
-                    card_image=form.get("card_image") or None,
-                    widgets=widgets,
-                )
+                request.app.state.ai_service.update_page(authorization, target, *fields, **changes)
         except (AccessDenied, ContentError, UnsafePath, ValueError) as exc:
             return _editor_context(
                 request,
@@ -1513,9 +1598,17 @@ async def save_home(
     widgets: list = []
     with Session(request.app.state.engine) as session:
         try:
-            _authorization(session, user).require_write("index.md")
+            authorization = _authorization(session, user)
+            authorization.require_write("index.md")
+            content = request.app.state.content
             try:
-                widgets = _generated_widget_entries("index.md", form)
+                widgets = _submitted_widget_entries(
+                    content,
+                    authorization,
+                    "index.md",
+                    form,
+                    content.read_home_page()[0].get("widgets"),
+                )
             except ValueError as exc:
                 raise ContentError("widget order could not be read") from exc
             request.app.state.content.update_home_page(

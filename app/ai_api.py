@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from threading import Lock
 from time import monotonic
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -34,7 +34,14 @@ from app.auth import (
     get_current_user,
     revoke_all_api_tokens,
 )
-from app.content import ContentError, ContentExists, ContentMissing, CreatedContent, StoredAsset
+from app.content import (
+    ContentConflict,
+    ContentError,
+    ContentExists,
+    ContentMissing,
+    CreatedContent,
+    StoredAsset,
+)
 from app.models import ApiToken, User
 from app.paths import UnsafePath, make_slug, normalize_relative_path
 from app.search import SearchError, SearchTimeout
@@ -240,6 +247,35 @@ class PageCreate(ContainerCreate):
     )
     draft: bool = False
     card_image: str | None = Field(default=None, max_length=500)
+    widget: dict[str, Any] | None = Field(
+        default=None, description="Card widget heading: title, text, filters [{id, label}]."
+    )
+    cards: list[Any] | None = Field(
+        default=None,
+        description="Cards: title (required), text, label, date (string), url, target, filters.",
+    )
+
+
+class CardSourceWrite(BaseModel):
+    cards: list[Any] = Field(
+        description="Cards: title (required), text, label, date (string), url, target, filters."
+    )
+    widget: dict[str, Any] | None = Field(
+        default=None, description="Card widget heading: title, text, filters [{id, label}]."
+    )
+    markdown: str | None = Field(default=None, max_length=MAX_PAGE_MARKDOWN_CHARS)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    draft: bool | None = None
+    base_blob_sha: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Required to update an existing page; take it from the GET response.",
+    )
+
+
+class CardSourceWritten(BaseModel):
+    path: str
+    commit: str
 
 
 class CreatedResponse(BaseModel):
@@ -737,8 +773,12 @@ def get_content(
     try:
         path = normalize_relative_path(content_path)
         with Session(request.app.state.engine) as session:
-            metadata, markdown, raw = request.app.state.ai_service.get_page(
-                _authorization(request, session, user), path
+            service = request.app.state.ai_service
+            authorization = _authorization(request, session, user)
+            metadata, markdown, raw = (
+                service.get_home(authorization)
+                if path == "index.md"
+                else service.get_page(authorization, path)
             )
     except (AccessDenied, ContentError, UnsafePath) as exc:
         raise _content_error(exc) from exc
@@ -749,6 +789,47 @@ def get_content(
             headers={"Content-Disposition": attachment_disposition(path.rsplit("/", 1)[-1])},
         )
     return {"path": path, "metadata": metadata, "markdown": markdown}
+
+
+@router.get("/ai/widget-sources/{content_path:path}")
+def get_card_source(
+    content_path: str,
+    request: Request,
+    user: Annotated[User, Depends(get_rate_limited_ai_user)],
+):
+    """Read the card data of a data-cards or switching-cards source page."""
+
+    try:
+        with Session(request.app.state.engine) as session:
+            return request.app.state.ai_service.read_card_source(
+                _authorization(request, session, user), content_path
+            )
+    except (AccessDenied, ContentError, UnsafePath) as exc:
+        raise _content_error(exc) from exc
+
+
+@router.put("/ai/widget-sources/{content_path:path}", response_model=CardSourceWritten)
+def put_card_source(
+    content_path: str,
+    payload: CardSourceWrite,
+    request: Request,
+    response: Response,
+    user: Annotated[User, Depends(get_rate_limited_ai_user)],
+):
+    """Create or update a card source; ``widget`` and ``cards`` are replaced."""
+
+    try:
+        with Session(request.app.state.engine) as session:
+            created, commit = request.app.state.ai_service.write_card_source(
+                _authorization(request, session, user), content_path, **payload.model_dump()
+            )
+    except ContentConflict as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except (AccessDenied, ContentError, UnsafePath) as exc:
+        raise _content_error(exc) from exc
+    if created:
+        response.status_code = status.HTTP_201_CREATED
+    return CardSourceWritten(path=content_path, commit=commit)
 
 
 @router.post("/ai/books", response_model=CreatedResponse, status_code=201)
@@ -786,6 +867,8 @@ def _create_page(parent: str, payload: PageCreate, request: Request, user: User)
                     tags=payload.tags,
                     draft=payload.draft,
                     card_image=payload.card_image,
+                    widget=payload.widget,
+                    cards=payload.cards,
                 )
             )
     except (AccessDenied, ContentError, UnsafePath) as exc:
