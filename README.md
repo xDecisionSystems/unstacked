@@ -100,6 +100,24 @@ Marking a book or Home public queues a filtered MkDocs build. A failed build
 keeps the previous public site live. Content linking to omitted private
 Markdown fails publication rather than leaking the target path in public HTML.
 
+**Home widgets on the public site.** When Home is public, its widgets appear
+below the page text as sections, in widget order. Each section's anchor comes
+from the widget id (widget `hiring` is `#hiring`), so it stays the same when the
+heading changes; a heading in the Home text with the same anchor is renamed to
+`hiring-text`. The visitor is anonymous, so only public books count:
+
+- a widget whose source page is not in a public book is left out, as is one
+  that cannot be read or has invalid data (the wiki's Home shows the error);
+- a card or featured item whose `target` is private, draft or missing is left
+  out entirely, including its title and text;
+- a Markdown link to private content inside a widget fails the build, as it
+  does in a page;
+- a draft source page still renders (sources are normally draft helper pages).
+
+The filter buttons come from a small script shipped with the site; without
+script they are hidden and every card shows. The public build turns off the
+theme's code highlighting, which would load from a third-party CDN.
+
 Optionally, each successful public build can also be pushed to a GitHub Pages
 repository (Settings → Public website → Publish to GitHub Pages, or
 `GET`/`PUT`/`DELETE /api/admin/public-site/pages`). Only the filtered public

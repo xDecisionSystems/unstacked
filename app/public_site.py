@@ -24,6 +24,7 @@ from app.content import ASSETS_ROOT, HOME_PAGE_RELATIVE, ContentRepository
 from app.export import ExportError, StaticExportRunner
 from app.frontmatter_io import parse_page
 from app.nav import NavigationError, read_navigation
+from app.public_widgets import CONFIG_NAME, stage_public_site
 
 _MARKDOWN_LINK = re.compile(r"!?\[[^]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)")
 
@@ -71,6 +72,8 @@ class PublicSiteBuilder:
                         self.settings.mkdocs_executable,
                         "build",
                         "--strict",
+                        "--config-file",
+                        CONFIG_NAME,
                         "--site-dir",
                         str(candidate),
                     ],
@@ -149,6 +152,12 @@ class PublicSiteBuilder:
             encoding="utf-8",
         )
         self._reject_private_links(staged_docs)
+        try:
+            stage_public_site(
+                self.content, destination, public_books if home_is_public else None
+            )
+        except ValueError as exc:
+            raise PublicSiteError(str(exc)) from exc
 
     @staticmethod
     def _copy_file(source: Path, destination: Path) -> None:

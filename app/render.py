@@ -9,6 +9,7 @@ and ``/assets`` URLs produced here; this module never reads a linked file.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
@@ -165,7 +166,7 @@ def _load_markdown_settings(config_path: Path) -> tuple[list[str], dict[str, Any
     return extensions, extension_configs
 
 
-def _resolve_relative(source_path: str, target: str) -> str | None:
+def resolve_relative(source_path: str, target: str) -> str | None:
     """Resolve a docs-relative target, rejecting root escapes rather than repairing them."""
 
     if not target or target.startswith("/") or target.startswith("\\"):
@@ -199,7 +200,7 @@ def rewrite_contextual_url(url: str, source_path: str) -> str:
     parsed = urlsplit(url)
     if parsed.scheme or parsed.netloc or not parsed.path:
         return url
-    target = _resolve_relative(source_path, parsed.path)
+    target = resolve_relative(source_path, parsed.path)
     if target is None:
         return ""
     if target.endswith(".md"):
@@ -222,8 +223,17 @@ class MarkdownRenderer:
         self.content_root = Path(content_root)
         self.config_path = self.content_root / "mkdocs.yml"
 
-    def render(self, source_path: str, source: str) -> str:
-        """Return sanitized HTML for the validated docs-relative Markdown page."""
+    def render(
+        self,
+        source_path: str,
+        source: str,
+        rewrite_url: Callable[[str, str], str] | None = None,
+    ) -> str:
+        """Return sanitized HTML for the validated docs-relative Markdown page.
+
+        ``rewrite_url(url, source_path)`` maps each link and image address; the
+        default points them at the authenticated preview routes.
+        """
 
         try:
             normalized_source = normalize_relative_path(source_path)
@@ -243,7 +253,9 @@ class MarkdownRenderer:
             raise RenderConfigurationError(
                 "Unsupported MkDocs Markdown extension for preview"
             ) from exc
-        rewritten = _rewrite_html_urls(rendered, normalized_source)
+        rewritten = _rewrite_html_urls(
+            rendered, normalized_source, rewrite_url or rewrite_contextual_url
+        )
         return bleach.clean(
             rewritten,
             tags=_ALLOWED_TAGS,
@@ -253,7 +265,9 @@ class MarkdownRenderer:
         )
 
 
-def _rewrite_html_urls(html: str, source_path: str) -> str:
+def _rewrite_html_urls(
+    html: str, source_path: str, rewrite_url: Callable[[str, str], str]
+) -> str:
     """Rewrite only href/src values in generated or input HTML before cleaning."""
 
     # Bleach's token filters are intentionally used instead of a regex: HTML
@@ -265,7 +279,7 @@ def _rewrite_html_urls(html: str, source_path: str) -> str:
                     data = token.get("data", {})
                     for attribute in ((None, "href"), (None, "src")):
                         if attribute in data:
-                            data[attribute] = rewrite_contextual_url(data[attribute], source_path)
+                            data[attribute] = rewrite_url(data[attribute], source_path)
                 yield token
 
     cleaner = bleach.Cleaner(

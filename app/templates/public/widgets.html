@@ -1,0 +1,47 @@
+{# Home widgets on the published site. Addresses starting /__unstacked__/ are
+   resolved to the built page's URL by app/public_hook.py. #}
+{% for section in sections %}
+<section class="public-widget public-widget-{{ section.type }}" id="{{ section.anchor }}">
+{% if section.type == 'horizontal-rule' %}
+  <hr>
+{% elif section.type == 'text' %}
+  <div class="public-widget-text">{{ section.html|safe }}</div>
+{% elif section.type == 'featured' %}
+  {% if section.title %}<h2>{{ section.title }}</h2>{% endif %}
+  <ul class="data-card-grid">
+  {% for item in section['items'] %}
+    <li class="data-card">
+      {% if item.image %}<img class="data-card-image" src="{{ item.image }}" alt="">{% endif %}
+      <h3><a href="{{ item.href }}">{{ item.title }}</a></h3>
+    </li>
+  {% endfor %}
+  </ul>
+{% else %}
+  <div class="data-cards-widget">
+    {% if section.title %}<h2>{{ section.title }}</h2>{% endif %}
+    {% if section.text_html %}<div class="data-cards-text">{{ section.text_html|safe }}</div>{% endif %}
+    {% if section.filters and section['items'] %}
+    <div class="data-card-filters" role="group" aria-label="Filter {{ section.title or 'cards' }}" hidden>
+      <button type="button" class="data-card-filter is-active" data-card-filter="all" aria-pressed="true">All</button>
+      {% for filter in section.filters %}
+      <button type="button" class="data-card-filter" data-card-filter="{{ filter.id }}" aria-pressed="false">{{ filter.label }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if section['items'] %}
+    <ul class="data-card-grid">
+    {% for card in section['items'] %}
+      <li class="data-card" data-card-filters="{{ card.filters|join(' ') }}">
+        <h3>{% if card.href %}<a href="{{ card.href }}">{{ card.title }}</a>{% elif card.url %}<a href="{{ card.url }}" rel="noopener noreferrer" target="_blank">{{ card.title }}</a>{% else %}{{ card.title }}{% endif %}</h3>
+        {% if card.text_html %}<div class="data-card-text">{{ card.text_html|safe }}</div>{% endif %}
+        {% if card.label %}<span class="data-card-label">{{ card.label }}</span>{% endif %}
+        {% if card.date %}<time>{{ card.date }}</time>{% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+    <p data-card-empty hidden>No cards match this filter.</p>
+    {% endif %}
+  </div>
+{% endif %}
+</section>
+{% endfor %}

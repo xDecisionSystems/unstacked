@@ -10,6 +10,12 @@ how long any entry is.
 
 ---
 
+## 2026-12-26 20:23 UTC — Claude Code
+
+The public site now renders the Home widgets as anchored sections, filtered for an anonymous visitor (private, draft or missing targets are dropped), with shipped CSS/JS; the theme's CDN highlight.js is off in the public build.
+
+Files: app/public_widgets.py, app/public_hook.py, app/public_site.py, app/templates/public/widgets.html, app/public_assets/widgets.css, app/static/widget_filters.js, app/render.py, app/home_widgets.py, tests/test_public_widgets.py, README.md, LOG.md
+
 ## 2026-12-26 20:11 UTC — Claude Code
 
 Card widget sources can now be authored: GET/PUT /api/ai/widget-sources/{path}, `widget`/`cards` on page create, and a "Card widget data" editor field, all using the renderer's validation (app/card_data.py). A widget keeps the `source` it names instead of being overwritten; generated sources holding card data are no longer pruned; GET /api/ai/content/index.md returns Home; README documents the format.
@@ -145,13 +151,3 @@ Tests: Focused admin-console/token tests pass; full pytest suite green
 (one unrelated pre-existing flaky test reproduced failing once, passed on
 rerun in isolation and as part of the full file).
 - Files: `app/templates/admin.html`, `app/static/style.css`, `LOG.md`
-
-## 2026-09-16 04:23 UTC — Claude Code
-Replaced the "Revoke all tokens" form's free-typed numeric User ID field
-with a dropdown of actual accounts (display name + username), populated
-from the same users list the page already fetches. The user pointed out
-that typing a raw ID was awkward now that the new all-users token list
-already shows names.
-
-Tests: Ruff and focused admin-console/token tests pass.
-- Files: `app/templates/admin.html`, `LOG.md`
