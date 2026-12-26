@@ -1,5 +1,6 @@
 """Home widgets on the published public site."""
 
+import hashlib
 import re
 
 import pytest
@@ -98,6 +99,18 @@ def test_cards_render_with_filters_and_only_public_cards(site):
     assert (site.destination / "_unstacked" / "widgets.js").is_file()
     assert (site.destination / "_unstacked" / "widgets.css").is_file()
     assert "_unstacked/widgets.js" in html
+
+
+def test_widget_script_address_changes_with_its_content(site):
+    """A browser must not keep running the script of an earlier build."""
+    source = site.source("hiring-cards", **CARDS)
+    site.widgets([widget("hiring", "switching-cards", source=source)])
+
+    html = site.build()
+
+    script = (site.destination / "_unstacked" / "widgets.js").read_bytes()
+    version = hashlib.sha256(script).hexdigest()[:12]
+    assert f'src="_unstacked/widgets.js?v={version}"' in html
 
 
 def test_public_site_loads_no_external_scripts_or_styles(site):
