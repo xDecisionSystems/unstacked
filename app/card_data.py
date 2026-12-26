@@ -27,6 +27,7 @@ class CardData:
     text: str | None
     filters: list[dict[str, str]]
     cards: list[dict[str, Any]]
+    continuous_scroll: bool = False
 
 
 def parse_link_name(value: Any) -> str | None:
@@ -74,6 +75,9 @@ def parse_card_data(widget: Any, cards: Any) -> CardData:
     for name, value in (("title", title), ("text", text)):
         if value is not None and not isinstance(value, str):
             raise ValueError(f"widget {name} must be text")
+    continuous = widget.get("continuous_scroll")
+    if continuous is not None and not isinstance(continuous, bool):
+        raise ValueError("widget continuous_scroll must be true or false")
     raw_filters = widget.get("filters", [])
     if not isinstance(raw_filters, list):
         raise ValueError("widget filters must be a list")
@@ -96,7 +100,8 @@ def parse_card_data(widget: Any, cards: Any) -> CardData:
             raise ValueError("widget filters need labels")
         filter_ids.add(filter_id)
         filters.append({"id": filter_id, "label": filter_label.strip()})
-    return CardData(title, text, filters, [_parse_card(card, filter_ids) for card in cards])
+    parsed = [_parse_card(card, filter_ids) for card in cards]
+    return CardData(title, text, filters, parsed, bool(continuous))
 
 
 def _parse_card(card: Any, filter_ids: set[str]) -> dict[str, Any]:

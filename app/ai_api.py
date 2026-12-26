@@ -248,7 +248,7 @@ class PageCreate(ContainerCreate):
     draft: bool = False
     card_image: str | None = Field(default=None, max_length=500)
     widget: dict[str, Any] | None = Field(
-        default=None, description="Card widget heading: title, text, filters [{id, label}]."
+        default=None, description="Heading: title, text, continuous_scroll, filters [{id, label}]."
     )
     cards: list[Any] | None = Field(
         default=None,
@@ -278,7 +278,7 @@ class CardSourceWrite(BaseModel):
     )
 
     widget: dict[str, Any] | None = Field(
-        default=None, description="Card widget heading: title, text, filters [{id, label}]."
+        default=None, description="Heading: title, text, continuous_scroll, filters [{id, label}]."
     )
     markdown: str | None = Field(default=None, max_length=MAX_PAGE_MARKDOWN_CHARS)
     title: str | None = Field(default=None, min_length=1, max_length=200)

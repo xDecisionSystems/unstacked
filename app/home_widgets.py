@@ -254,6 +254,7 @@ def _render_data_cards(
             "source": source,
             "text": intro_text.strip() if isinstance(intro_text, str) else None,
             "filters": filters,
+            "continuous_scroll": data.continuous_scroll,
         },
     )
 

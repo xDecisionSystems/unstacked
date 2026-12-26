@@ -183,6 +183,7 @@ class _Publication:
                 **section,
                 "items": cards,
                 "filters": widget.data["filters"],
+                "continuous_scroll": widget.data["continuous_scroll"],
                 "text_html": self.markdown(source, widget.data["text"]),
             }
         return section

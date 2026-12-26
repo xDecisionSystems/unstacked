@@ -349,3 +349,37 @@ def test_published_pages_reference_nothing_external(site):
     for sheet in site.destination.rglob("*.css"):
         text = re.sub(r"/\*.*?\*/", "", sheet.read_text("utf-8"), flags=re.S)
         assert not re.search(r"(?:url\(|@import\s)\s*[\"']?(?:https?:)?//", text), sheet
+
+
+def test_switching_cards_are_one_scrolling_row_and_data_cards_stay_a_grid(site):
+    source = site.source("hiring-cards", **CARDS)
+    site.widgets(
+        [
+            widget("hiring", "switching-cards", source=source),
+            widget("grants", "data-cards", source=source),
+        ]
+    )
+
+    html = site.build()
+
+    assert "data-scroll-row" in section(html, "hiring")
+    assert "data-scroll-row" not in section(html, "grants")
+    # Continuous scrolling is off unless the source page asks for it.
+    assert "data-continuous" not in html
+    assert (site.destination / "_unstacked" / "widgets.js").is_file()
+
+
+def test_switching_cards_continuous_scroll_is_set_on_the_source_page(site):
+    cards = {**CARDS, "widget": {**CARDS["widget"], "continuous_scroll": True}}
+    source = site.source("hiring-cards", **cards)
+    site.widgets(
+        [
+            widget("hiring", "switching-cards", source=source),
+            widget("grants", "data-cards", source=source),
+        ]
+    )
+
+    html = site.build()
+
+    assert "data-continuous" in section(html, "hiring")
+    assert "data-continuous" not in section(html, "grants")

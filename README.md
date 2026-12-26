@@ -403,10 +403,17 @@ introduction and filter buttons) and `cards`. The page body is not read.
 
 | Key | Fields |
 | --- | --- |
-| `widget` (optional) | `title`, `text` (Markdown), `filters`: at most 20 of `{id, label}`; ids are unique letters, numbers, `-` or `_` |
+| `widget` (optional) | `title`, `text` (Markdown), `continuous_scroll` (`true`/`false`, see below), `filters`: at most 20 of `{id, label}`; ids are unique letters, numbers, `-` or `_` |
 | `cards` (required, at most 100) | `title` (required); optional `text` (Markdown), `label`, `date`, `url` (`http`/`https`), `target` (a book `website` or page `website/opening.md`), `filters` (ids from `widget.filters`) |
 
-All values are text, so quote dates (`"2026"`, `"2026-05-01"`): unquoted, YAML
+A `switching-cards` widget shows its cards in one row. When they do not fit,
+the row scrolls and small left and right arrows appear (`data-cards` keeps its
+grid). With `continuous_scroll: true` under `widget`, the row also moves by
+itself, round and round. It waits while the pointer or keyboard focus is on a
+card, stops for good once the reader uses an arrow or swipes, and does not move
+for readers who ask their system for reduced motion.
+
+All card values are text, so quote dates (`"2026"`, `"2026-05-01"`): unquoted, YAML
 reads them as a number or a date and the card is refused.
 
 Hiring cards with filters, for example `website/hiring-cards.md`:
