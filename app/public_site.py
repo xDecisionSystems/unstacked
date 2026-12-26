@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app import public_lab, theme_config
 from app.config import Settings
 from app.content import ASSETS_ROOT, HOME_PAGE_RELATIVE, ContentRepository
 from app.export import ExportError, StaticExportRunner
@@ -154,7 +155,13 @@ class PublicSiteBuilder:
         self._reject_private_links(staged_docs)
         try:
             stage_public_site(
-                self.content, destination, public_books if home_is_public else None
+                self.content,
+                destination,
+                public_books if home_is_public else None,
+                public_lab.load_look(
+                    self.settings.branding_config_path,
+                    theme_config.load(self.settings.theme_config_path).palette.accent,
+                ),
             )
         except ValueError as exc:
             raise PublicSiteError(str(exc)) from exc

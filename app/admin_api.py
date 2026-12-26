@@ -393,11 +393,20 @@ class BrandingResponse(BaseModel):
     name: str
     logo_url: str
     updated_at: str | None
+    subtitle: str
+    footer_text: str
+    links: list[dict[str, str]]
+    public_theme: str
 
 
 class BrandingUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     logo_base64: str | None = Field(default=None, max_length=20_000_000)
+    # Public site appearance; omitted values are kept. See app/branding.py.
+    subtitle: str | None = None
+    footer_text: str | None = None
+    links: list[dict[str, str]] | None = None
+    public_theme: str | None = None
 
 
 class SMTPUpdate(BaseModel):
@@ -1658,6 +1667,7 @@ def update_theme(payload: ThemeUpdate, request: Request, actor: AdminActor) -> T
         except ValueError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
         state = theme_config.save_custom(settings.theme_config_path, palette)
+    request.app.state.public_site_worker.request_build()
     _audit("admin.theme.update", actor, mode=state.mode, preset=state.preset or "custom")
     return _theme_response(request)
 
@@ -1674,7 +1684,11 @@ def update_branding(
 ) -> BrandingResponse:
     settings = request.app.state.settings
     try:
-        state = branding.save(settings.branding_config_path, name=payload.name)
+        state = branding.save(
+            settings.branding_config_path,
+            name=payload.name,
+            **payload.model_dump(include={"subtitle", "footer_text", "links", "public_theme"}),
+        )
         if payload.logo_base64:
             data = base64.b64decode(payload.logo_base64, validate=True)
             if len(data) > settings.max_upload_bytes:
@@ -1687,6 +1701,7 @@ def update_branding(
             )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    request.app.state.public_site_worker.request_build()
     _audit("admin.branding.update", actor)
     return BrandingResponse(**state.__dict__)
 
