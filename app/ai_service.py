@@ -1,5 +1,5 @@
 from app.acl import AccessDenied, AuthorizationContext
-from app.card_data import parse_card_data, resolve_card_target
+from app.card_data import parse_card_data, parse_link_name, resolve_card_target
 from app.content import (
     ASSETS_ROOT,
     AssetContent,
@@ -105,6 +105,7 @@ class AIContentService:
         card_image: str | None = None,
         widget: object = None,
         cards: object = None,
+        link_name: object = None,
     ) -> CreatedContent:
         parent = authorization.require_write(parent)
         target = f"{parent}/{make_slug(title, slug)}.md"
@@ -122,7 +123,15 @@ class AIContentService:
             authorization.user,
             card_image=card_image,
             card_data=card_data,
+            link_name=self.check_link_name(link_name),
         )
+
+    @staticmethod
+    def check_link_name(value: object) -> str | None:
+        try:
+            return parse_link_name(value)
+        except ValueError as exc:
+            raise ContentError(str(exc)) from exc
 
     def check_card_data(
         self, authorization: AuthorizationContext, widget: object, cards: object
@@ -161,6 +170,7 @@ class AIContentService:
             "path": path,
             "title": metadata.get("title"),
             "draft": metadata.get("draft"),
+            "link_name": metadata.get("link_name"),
             "widget": metadata.get("widget"),
             "cards": metadata.get("cards"),
             "markdown": markdown,
@@ -178,8 +188,12 @@ class AIContentService:
         title: str | None,
         draft: bool | None,
         base_blob_sha: str | None,
+        link_name: object = None,
     ) -> tuple[bool, str]:
-        """Create or update one card source; return (created, commit).
+        """Create or update one widget source; return (created, commit).
+
+        Without ``widget`` and ``cards`` (a text source, or only renaming the
+        menu link) any card data already on the page is left alone.
 
         Home's generated sources take Home's write permission and can only be
         updated, since saving Home is what creates them.
@@ -190,7 +204,10 @@ class AIContentService:
         authorization.require_write("index.md" if home_source else path)
         if not is_card_source_path(path):
             raise ContentError("a card source looks like website/hiring-cards.md")
-        card_data = self.check_card_data(authorization, widget, cards)
+        card_data = None
+        if widget is not None or cards is not None or (link_name is None and markdown is None):
+            card_data = self.check_card_data(authorization, widget, cards)
+        link_name = self.check_link_name(link_name)
         try:
             metadata, body, _raw = self.content.read_page(path)
         except ContentMissing:
@@ -210,6 +227,7 @@ class AIContentService:
                 True if draft is None else draft,
                 authorization.user,
                 card_data=card_data,
+                link_name=link_name,
             )
             return True, created.commit
         if base_blob_sha is None:
@@ -224,6 +242,7 @@ class AIContentService:
             authorization.user,
             base_blob_sha=base_blob_sha,
             card_data=card_data,
+            link_name=link_name,
         )
         return False, commit
 

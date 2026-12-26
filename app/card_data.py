@@ -18,6 +18,7 @@ from app.paths import UnsafePath, normalize_relative_path, path_depth
 CARD_DATA_KEYS = ("widget", "cards")
 MAX_CARDS = 100
 MAX_FILTERS = 20
+MAX_LINK_NAME = 40
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,21 @@ class CardData:
     text: str | None
     filters: list[dict[str, str]]
     cards: list[dict[str, Any]]
+
+
+def parse_link_name(value: Any) -> str | None:
+    """A source page's ``link_name``: its widget's short name in the public menu.
+
+    Returns ``None`` when absent and ``""`` when blank; raises ``ValueError``.
+    """
+
+    if value is None:
+        return None
+    if not isinstance(value, str) or not (value.strip() == "" or value.strip().isprintable()):
+        raise ValueError("link_name must be one line of text")
+    if len(value.strip()) > MAX_LINK_NAME:
+        raise ValueError(f"link_name may be at most {MAX_LINK_NAME} characters")
+    return value.strip()
 
 
 def parse_card_data(widget: Any, cards: Any) -> CardData:

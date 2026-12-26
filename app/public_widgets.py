@@ -18,7 +18,8 @@ import yaml
 from jinja2 import Environment, FileSystemLoader
 from mkdocs.utils import yaml_load
 
-from app.content import ASSETS_ROOT, HOME_PAGE_RELATIVE, ContentRepository
+from app.card_data import parse_link_name
+from app.content import ASSETS_ROOT, HOME_PAGE_RELATIVE, ContentError, ContentRepository
 from app.frontmatter_io import parse_page
 from app.home_widgets import RenderedWidget, build_home_widgets
 from app.paths import UnsafePath, make_slug, normalize_relative_path
@@ -30,6 +31,7 @@ CONFIG_NAME = "mkdocs.public.yml"
 _APP = Path(__file__).parent
 _ASSET_DIR = "_unstacked"
 _HOOK_NAME = "unstacked_public_hook.py"
+_THEME_DIR = "unstacked_theme"
 _PLACEHOLDER = "/__unstacked__/"
 _WIDGETS_FILE = "public_widgets.html"
 
@@ -122,6 +124,19 @@ class _Publication:
             return None
         return _PLACEHOLDER + quote(path) if (self.docs / path).is_file() else None
 
+    def link_name(self, widget: RenderedWidget) -> str | None:
+        """The menu name set on the widget's source page, if any."""
+
+        source = widget.data.get("source")
+        if source is None:
+            return None
+        try:
+            metadata, _markdown, _raw = self.content.read_page(source)
+            return parse_link_name(metadata.get("link_name"))
+        except (ContentError, UnsafePath, ValueError) as exc:
+            logger.warning("No menu entry for Home widget '%s': %s", widget.id, exc)
+            return None
+
     def section(self, widget: RenderedWidget) -> dict | None:
         """One widget as template data; ``None`` if there is nothing public to show."""
 
@@ -183,7 +198,8 @@ def _public_sections(publication: _Publication) -> list[dict]:
     for widget in result.rendered:
         anchor = _anchor(widget.id, taken)
         if section := publication.section(widget):
-            sections.append({**section, "anchor": anchor})
+            name = publication.link_name(widget)
+            sections.append({**section, "anchor": anchor, "link_name": name})
     return sections
 
 
@@ -229,4 +245,19 @@ def stage_public_site(
             *parent.get("extra_javascript", []),
             f"{_ASSET_DIR}/widgets.js",
         ]
+    menu = [
+        {"name": section["link_name"], "anchor": section["anchor"]}
+        for section in sections
+        if section["link_name"]
+    ]
+    # The override fills blocks of the default theme, so no other theme gets it.
+    if menu and config["theme"]["name"] == "mkdocs":
+        theme_dir = source / _THEME_DIR
+        theme_dir.mkdir()
+        for name in ("main.html", "404.html"):
+            shutil.copy2(_APP / "public_theme" / name, theme_dir / name)
+        shutil.copy2(_APP / "public_assets" / "menu.js", source / "docs" / _ASSET_DIR / "menu.js")
+        config["theme"]["custom_dir"] = _THEME_DIR
+        config["extra"] = {**parent.get("extra", {}), "unstacked_menu": menu}
+        config["extra_javascript"].append(f"{_ASSET_DIR}/menu.js")
     (source / CONFIG_NAME).write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")

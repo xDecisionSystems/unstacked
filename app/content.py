@@ -408,6 +408,8 @@ Card widgets (`data-cards`, `switching-cards`) read the `widget` and `cards`
 front matter of a source page, never its body:
 
 - `GET /api/ai/widget-sources/{path}` returns that data and `base_blob_sha`.
+- Any widget source page may also set `link_name` (its name in the public
+  site's header menu); send it to the same endpoint.
 - `PUT /api/ai/widget-sources/{path}` with `{"widget": {...}, "cards": [...]}`
   creates the page, or updates it when `base_blob_sha` is sent. Dates are
   strings.
@@ -1086,6 +1088,7 @@ class ContentRepository:
         *,
         card_image: str | None = None,
         card_data: dict | None = None,
+        link_name: str | None = None,
     ) -> CreatedContent:
         parent = self._validate_page_parent(parent)
         slug = make_slug(title, requested_slug)
@@ -1110,6 +1113,8 @@ class ContentRepository:
             if normalized_card_image:
                 metadata["card_image"] = normalized_card_image
             metadata.update(card_data or {})
+            if link_name:
+                metadata["link_name"] = link_name
             serialized = new_page(markdown, metadata)
             self._check_serialized_size(serialized)
             try:
@@ -1224,6 +1229,7 @@ class ContentRepository:
         card_image: str | None | object = _CARD_IMAGE_UNSET,
         widgets: list[dict] | None = None,
         card_data: dict | None = None,
+        link_name: str | None = None,
     ) -> str:
         """Rewrite a page body and its editable metadata as one commit.
 
@@ -1295,6 +1301,16 @@ class ContentRepository:
                         },
                     )
                     metadata.update(card_data)
+                if link_name:
+                    metadata["link_name"] = link_name
+                elif link_name == "":
+                    document = replace(
+                        document,
+                        metadata={k: v for k, v in document.metadata.items() if k != "link_name"},
+                        raw_metadata={
+                            k: v for k, v in document.raw_metadata.items() if k != "link_name"
+                        },
+                    )
                 # Repair app metadata a hand-authored page never had, rather than
                 # serializing the nulls the tolerant reader substitutes for it.
                 metadata.update(self._repaired_metadata(document, actor, now))

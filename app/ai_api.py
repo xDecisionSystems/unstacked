@@ -254,12 +254,22 @@ class PageCreate(ContainerCreate):
         default=None,
         description="Cards: title (required), text, label, date (string), url, target, filters.",
     )
+    link_name: str | None = Field(
+        default=None,
+        description="Short name of this source's widget in the public header menu.",
+    )
 
 
 class CardSourceWrite(BaseModel):
-    cards: list[Any] = Field(
-        description="Cards: title (required), text, label, date (string), url, target, filters."
+    cards: list[Any] | None = Field(
+        default=None,
+        description="Cards: title (required), text, label, date (string), url, target, filters.",
     )
+    link_name: str | None = Field(
+        default=None,
+        description="The widget's name in the public header menu; an empty string removes it.",
+    )
+
     widget: dict[str, Any] | None = Field(
         default=None, description="Card widget heading: title, text, filters [{id, label}]."
     )
@@ -816,7 +826,7 @@ def put_card_source(
     response: Response,
     user: Annotated[User, Depends(get_rate_limited_ai_user)],
 ):
-    """Create or update a card source; ``widget`` and ``cards`` are replaced."""
+    """Create or update a widget source; ``widget`` and ``cards`` are replaced together."""
 
     try:
         with Session(request.app.state.engine) as session:
@@ -869,6 +879,7 @@ def _create_page(parent: str, payload: PageCreate, request: Request, user: User)
                     card_image=payload.card_image,
                     widget=payload.widget,
                     cards=payload.cards,
+                    link_name=payload.link_name,
                 )
             )
     except (AccessDenied, ContentError, UnsafePath) as exc:
