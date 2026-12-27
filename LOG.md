@@ -10,6 +10,12 @@ how long any entry is.
 
 ---
 
+## 2026-12-26 21:40 UTC — Claude Code
+
+Opt-in "lab" theme for the public site (issue #5): name, subtitle, footer, header links, icon from branding, accent from the colour settings; light/dark/auto, search, no outside requests (CSP). Admin fields added; saving branding or colours rebuilds the public site. Default theme unchanged.
+
+Files: app/public_lab.py, app/public_lab_hook.py, app/public_lab_theme/, app/branding.py, app/admin_api.py, app/public_widgets.py, app/public_site.py, app/templates/admin.html, tests/test_public_lab_theme.py, tests/test_admin_api.py, README.md, LOG.md
+
 ## 2026-12-26 21:16 UTC — Claude Code
 
 Widget source pages have an `include_in_menu` option (checkbox "Include in menu", API, default false); only ticked widgets are in the public header menu. Admins choose widgets / books / both (Home front matter `public_menu`, `/api/admin/public-site/menu`). Fenced code is coloured at build/render time with Pygments on the public site and in the wiki page view.
@@ -127,17 +133,3 @@ Tests: Ruff and full pytest suite pass (same pre-existing mkdocs-dependent
 failures as before).
 - Files: `app/admin_api.py`, `app/ai_api.py`, `app/templates/admin.html`,
   `tests/test_admin_api.py`, `tests/test_ai_api.py`, `LOG.md`
-
-## 2026-09-16 04:58 UTC — Claude Code
-Replaced the token tables' text "Revoke" buttons with a trash-can icon
-(reusing the existing group-delete SVG, generalized into a shared
-`.icon-delete` class), and added the same icon next to the "My tokens" and
-"All tokens (every user)" headings to revoke everything in that scope at
-once. The latter needed a new admin-only `POST /api/admin/tokens/revoke-all`
-endpoint -- there was previously no way to revoke literally every token for
-every user in one action, only one account at a time.
-
-Tests: Ruff and full pytest suite pass (same pre-existing mkdocs-dependent
-failures as before).
-- Files: `app/admin_api.py`, `app/static/style.css`,
-  `app/templates/admin.html`, `tests/test_admin_api.py`, `LOG.md`

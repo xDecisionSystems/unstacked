@@ -18,6 +18,7 @@ import yaml
 from jinja2 import Environment, FileSystemLoader
 from mkdocs.utils import yaml_load
 
+from app import public_lab
 from app.card_data import parse_include_in_menu, parse_link_name
 from app.code_highlight import OPTIONS as CODE_OPTIONS
 from app.code_highlight import configures_highlighting
@@ -218,12 +219,16 @@ def _public_sections(publication: _Publication) -> list[dict]:
 
 
 def stage_public_site(
-    content: ContentRepository, source: Path, public_books: list[str] | None
+    content: ContentRepository,
+    source: Path,
+    public_books: list[str] | None,
+    look: public_lab.LabLook | None = None,
 ) -> None:
     """Write the public build's MkDocs config and, for a public Home, its widgets.
 
     ``public_books`` is ``None`` when Home itself is not public.  The content
-    repository's own ``mkdocs.yml`` is inherited unchanged.
+    repository's own ``mkdocs.yml`` is inherited unchanged.  ``look`` is the lab
+    theme's settings, or ``None`` for the default theme.
     """
 
     with (source / "mkdocs.yml").open("rb") as handle:
@@ -257,10 +262,11 @@ def stage_public_site(
         html = environment.get_template("widgets.html").render(sections=sections)
         (source / _WIDGETS_FILE).write_text(html, encoding="utf-8")
         shutil.copy2(_APP / "public_hook.py", source / _HOOK_NAME)
-        shutil.copy2(_APP / "public_assets" / "widgets.css", assets / "widgets.css")
         shutil.copy2(_APP / "static" / "widget_filters.js", assets / "widgets.js")
         config["hooks"] = [*parent.get("hooks", []), _HOOK_NAME]
-        config["extra_css"].append(f"{_ASSET_DIR}/widgets.css")
+        if look is None:  # the lab theme styles widgets itself
+            shutil.copy2(_APP / "public_assets" / "widgets.css", assets / "widgets.css")
+            config["extra_css"].append(f"{_ASSET_DIR}/widgets.css")
         config["extra_javascript"] = [
             *parent.get("extra_javascript", []),
             f"{_ASSET_DIR}/widgets.js",
@@ -271,8 +277,11 @@ def stage_public_site(
         for section in sections
         if section["menu_label"] and mode != "books"
     ]
+    if look is not None:
+        book_menu = mode != "widgets" or not menu
+        public_lab.apply(config, parent, source, look, menu, book_menu, before=_HOOK_NAME)
     # The override fills blocks of the default theme, so no other theme gets it.
-    if menu and config["theme"]["name"] == "mkdocs":
+    elif menu and config["theme"]["name"] == "mkdocs":
         theme_dir = source / _THEME_DIR
         theme_dir.mkdir()
         for name in ("main.html", "404.html"):

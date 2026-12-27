@@ -1,0 +1,93 @@
+{#- The public site's lab theme. MkDocs does not autoescape, so every value from
+    content or settings is escaped here. No address may leave this server: the
+    policy below makes the browser refuse one that content brings along. -#}
+<!doctype html>
+<html lang="en">
+{%- set look = config.extra.unstacked_lab %}
+{%- set on_home = page and page.is_homepage %}
+{%- set home = ((nav.homepage.url|url).rstrip("/") ~ "/").replace("/./", "/") if nav.homepage else ('.'|url) ~ "/" %}
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{%- if look.subtitle %}
+<meta name="description" content="{{ look.subtitle|e }}">
+{%- endif %}
+<title>{% if page and page.title and not on_home %}{{ page.title|e }} | {% endif %}{{ config.site_name|e }}</title>
+{%- if look.icon %}
+<link rel="icon" href="{{ look.icon|url }}">
+{%- else %}
+<link rel="icon" href="data:,">
+{%- endif %}
+{%- for path in config.extra_css %}
+<link rel="stylesheet" href="{{ path|url }}{% if path.startswith('_unstacked/') %}?v={{ look.version }}{% endif %}">
+{%- endfor %}
+<script src="{{ '_unstacked/lab.js'|url }}?v={{ look.version }}" data-base="{{ base_url|e }}"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<div class="bar">
+<div class="identity">
+<a class="brand" href="{{ home }}">{{ config.site_name|e }}</a>
+{%- if look.subtitle %}
+<p class="subtitle">{{ look.subtitle|e }}</p>
+{%- endif %}
+</div>
+<nav aria-label="Main">
+<a href="{{ home }}"{% if on_home %} aria-current="page"{% endif %}>Home</a>
+{%- for entry in config.extra.unstacked_menu %}
+<a href="{{ '' if on_home else home }}#{{ entry.anchor|e }}">{{ entry.name|e }}</a>
+{%- endfor %}
+{%- if config.extra.unstacked_book_menu %}
+{%- for book in config.extra.unstacked_books %}
+<a href="{{ book.url|url }}">{{ book.title|e }}</a>
+{%- endfor %}
+{%- endif %}
+{%- for link in look.links %}
+<a href="{{ link.url|e }}">{{ link.label|e }}</a>
+{%- endfor %}
+</nav>
+<button type="button" class="search-open" aria-haspopup="dialog" hidden>Search</button>
+<label class="theme" hidden>Theme <select><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</div>
+</header>
+<main id="main">
+{% block content %}
+{%- if on_home %}
+<h1 class="sr">{{ config.site_name|e }}</h1>
+{{ page.content }}
+{%- elif page %}
+<article>
+{%- if '<h1' not in page.content %}
+<h1>{{ page.title|e }}</h1>
+{%- endif %}
+{{ page.content }}
+</article>
+{%- if page.previous_page or page.next_page %}
+<nav class="pager" aria-label="Pages">
+{%- if page.previous_page and not page.previous_page.is_homepage %}
+<a rel="prev" href="{{ page.previous_page.url|url }}">← {{ page.previous_page.title|e }}</a>
+{%- endif %}
+{%- if page.next_page %}
+<a rel="next" href="{{ page.next_page.url|url }}">{{ page.next_page.title|e }} →</a>
+{%- endif %}
+</nav>
+{%- endif %}
+{%- endif %}
+{% endblock %}
+</main>
+{%- if look.footer %}
+<footer>{{ look.footer|e }}</footer>
+{%- endif %}
+<dialog class="search" aria-label="Search">
+<form method="dialog"><button>Close</button></form>
+<label for="mkdocs-search-query">Search this site</label>
+<input type="search" id="mkdocs-search-query" autocomplete="off">
+<div id="mkdocs-search-results" data-no-results-text="No results found" aria-live="polite"></div>
+</dialog>
+{%- for script in config.extra_javascript %}
+{{ script|script_tag }}
+{%- endfor %}
+</body>
+</html>

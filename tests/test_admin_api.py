@@ -1134,12 +1134,23 @@ def test_audit_helper_refuses_a_field_that_could_carry_a_secret(app_env, field):
 # --------------------------------------------------------------------------
 
 
+BRANDING_KEYS = {
+    "name",
+    "logo_url",
+    "updated_at",
+    "subtitle",
+    "footer_text",
+    "links",
+    "public_theme",
+}
+
+
 def test_branding_response_no_longer_carries_home_copy_fields(app_env, client):
     """Branding is name + logo only; Home's copy moved to ``index.md``."""
 
     _app, _settings, _admin, token = app_env
     body = client.get("/api/admin/branding", headers=bearer(token)).json()
-    assert set(body) == {"name", "logo_url", "updated_at"}
+    assert set(body) == BRANDING_KEYS
 
 
 def test_branding_update_ignores_home_copy_fields_if_supplied(app_env, client):
@@ -1160,7 +1171,7 @@ def test_branding_update_ignores_home_copy_fields_if_supplied(app_env, client):
     assert response.status_code == 200
     body = response.json()
     assert body["name"] == "Renamed Workspace"
-    assert set(body) == {"name", "logo_url", "updated_at"}
+    assert set(body) == BRANDING_KEYS
 
 
 # --------------------------------------------------------------------------

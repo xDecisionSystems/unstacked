@@ -145,8 +145,45 @@ saving it rebuilds the public site.
 | `books` | the theme's book menu only |
 | `both` | the widget menu first, then the book menu |
 
-The home page drops Previous/Next whenever the widget menu shows. Both the
-widget menu and the setting need the default `mkdocs` theme.
+The home page drops Previous/Next whenever the widget menu shows. The widget
+menu and the setting work with the default `mkdocs` theme and the lab theme.
+
+**Lab theme.** An optional look for the public site, suited to a research lab:
+a plain header with menu, a light/dark/auto switch (remembered in the browser;
+light without scripts), search, cards with filter buttons, and a footer. It is
+off unless an admin picks it, under Settings → Appearance → Public website, or
+with `PUT /api/admin/branding`. Saving rebuilds the public site.
+
+```json
+{"name": "Example Lab", "public_theme": "lab", "subtitle": "",
+ "footer_text": "University of Example",
+ "links": [{"label": "GitHub", "url": "https://github.com/example"}]}
+```
+
+| Setting | Where the lab theme shows it |
+|---|---|
+| Branding name | header and browser title |
+| Branding logo | browser tab icon |
+| `subtitle` (optional, 200) | under the name, and the page description |
+| `footer_text` (optional, 500) | footer; no footer if empty |
+| `links` (at most 8; `http`, `https`, `mailto`) | end of the header menu |
+| Colour palette's **accent** | links, buttons and card edges; lightened or darkened as needed to stay readable. The other palette colours only affect the wiki |
+
+Omitted values are kept; send `""` or `[]` to clear one. `"public_theme":
+"default"` switches back. The theme replaces the one named in `mkdocs.yml` for
+the public build only; the exported MkDocs project is unaffected.
+
+Page layout follows ordinary Markdown:
+
+- Home: a picture at the top, with the lines right under it that start with a
+  link, becomes a side column. `###` heading and list pairs that follow each
+  other sit side by side. Each `##` heading starts a section.
+- Other pages: the title is the heading, tags are listed, and a last block that
+  follows a `---` rule and starts with a picture becomes an author card.
+
+Lab pages carry a Content-Security-Policy that makes the browser refuse anything
+from another server, so **images, videos or frames hosted elsewhere do not
+show**: upload them as assets. Ordinary links to other sites work.
 
 **Code colouring.** Fenced code blocks that name a language are coloured when
 the page is rendered (Pygments), in the wiki's page view and on the public site.
