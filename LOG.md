@@ -10,6 +10,12 @@ how long any entry is.
 
 ---
 
+## 2026-12-26 22:35 UTC — Claude Code
+
+`switching-cards` shows one scrolling row with small left/right arrows; `widget.continuous_scroll: true` on the source page also moves it round until an arrow or swipe (issue #7). `data-cards` unchanged.
+
+Files: app/card_data.py, app/home_widgets.py, app/public_widgets.py, app/static/widget_filters.js, app/static/style.css, app/public_assets/widgets.css, app/public_lab_theme/lab.css, app/templates/, app/ai_api.py, app/content.py, tests/, README.md, LOG.md
+
 ## 2026-12-26 21:40 UTC — Claude Code
 
 Opt-in "lab" theme for the public site (issue #5): name, subtitle, footer, header links, icon from branding, accent from the colour settings; light/dark/auto, search, no outside requests (CSP). Admin fields added; saving branding or colours rebuilds the public site. Default theme unchanged.
@@ -119,17 +125,3 @@ tokens" heading action still calls it for the caller's own account.
 
 Tests: Focused admin-console/token tests pass.
 - Files: `app/templates/admin.html`, `LOG.md`
-
-## 2026-09-16 05:52 UTC — Claude Code
-Added a "clear" action (distinct X-in-circle icon, next to the existing
-revoke trash-can) beside "My tokens" and "All tokens (every user)" that
-permanently deletes already-revoked or expired `api_token` rows -- pure
-housekeeping, never touches an active token. New endpoints
-`POST /api/auth/tokens/clear-inactive` (self, in `ai_api.py`) and
-`POST /api/admin/tokens/clear-inactive` (every user, admin-only, in
-`admin_api.py`), each returning how many rows were removed.
-
-Tests: Ruff and full pytest suite pass (same pre-existing mkdocs-dependent
-failures as before).
-- Files: `app/admin_api.py`, `app/ai_api.py`, `app/templates/admin.html`,
-  `tests/test_admin_api.py`, `tests/test_ai_api.py`, `LOG.md`

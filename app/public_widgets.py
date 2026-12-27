@@ -7,6 +7,7 @@ featured item with a private, draft, or missing target disappears entirely.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import shutil
 from dataclasses import dataclass
@@ -183,6 +184,7 @@ class _Publication:
                 **section,
                 "items": cards,
                 "filters": widget.data["filters"],
+                "continuous_scroll": widget.data["continuous_scroll"],
                 "text_html": self.markdown(source, widget.data["text"]),
             }
         return section
@@ -262,14 +264,17 @@ def stage_public_site(
         html = environment.get_template("widgets.html").render(sections=sections)
         (source / _WIDGETS_FILE).write_text(html, encoding="utf-8")
         shutil.copy2(_APP / "public_hook.py", source / _HOOK_NAME)
-        shutil.copy2(_APP / "static" / "widget_filters.js", assets / "widgets.js")
+        script = (_APP / "static" / "widget_filters.js").read_bytes()
+        (assets / "widgets.js").write_bytes(script)
+        # A new address for new content, so no browser keeps running an old copy.
+        version = hashlib.sha256(script).hexdigest()[:12]
         config["hooks"] = [*parent.get("hooks", []), _HOOK_NAME]
         if look is None:  # the lab theme styles widgets itself
             shutil.copy2(_APP / "public_assets" / "widgets.css", assets / "widgets.css")
             config["extra_css"].append(f"{_ASSET_DIR}/widgets.css")
         config["extra_javascript"] = [
             *parent.get("extra_javascript", []),
-            f"{_ASSET_DIR}/widgets.js",
+            f"{_ASSET_DIR}/widgets.js?v={version}",
         ]
     mode = content.home_menu_mode() if public_books is not None else "books"
     menu = [

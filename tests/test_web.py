@@ -606,6 +606,8 @@ def test_home_renders_switching_cards_text_as_markdown_like_data_cards(app_env, 
     home = client.get("/tree")
     assert "Current and <strong>recent</strong> work." in home.text
     assert "Safer <em>autonomous</em> systems." in home.text
+    assert "data-scroll-row" in home.text
+    assert "data-continuous" not in home.text
 
 
 def test_a_non_admin_reader_sees_a_home_widgets_generated_source_content(app_env, client):

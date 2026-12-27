@@ -407,6 +407,7 @@ Create content deliberately:
 Card widgets (`data-cards`, `switching-cards`) read the `widget` and `cards`
 front matter of a source page, never its body:
 
+- A `switching-cards` widget scrolls by itself if `widget.continuous_scroll` is true.
 - `GET /api/ai/widget-sources/{path}` returns that data and `base_blob_sha`.
 - Any widget source page may set `include_in_menu` (true or false, default
   false) to put its widget in the public site's header menu, and `link_name`

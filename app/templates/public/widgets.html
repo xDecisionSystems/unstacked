@@ -29,7 +29,7 @@
     </div>
     {% endif %}
     {% if section['items'] %}
-    <ul class="data-card-grid">
+    <ul class="data-card-grid"{% if section.type == 'switching-cards' %} data-scroll-row{% if section.continuous_scroll %} data-continuous{% endif %}{% endif %}>
     {% for card in section['items'] %}
       <li class="data-card" data-card-filters="{{ card.filters|join(' ') }}">
         <h3>{% if card.href %}<a href="{{ card.href }}">{{ card.title }}</a>{% elif card.url %}<a href="{{ card.url }}" rel="noopener noreferrer" target="_blank">{{ card.title }}</a>{% else %}{{ card.title }}{% endif %}</h3>

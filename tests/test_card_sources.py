@@ -8,6 +8,7 @@ from sqlmodel import Session
 
 from app.acl import AuthorizationContext
 from app.auth import create_api_token
+from app.card_data import parse_card_data
 from app.home_widgets import build_home_widgets
 from app.models import User
 from tests.conftest import bearer
@@ -588,3 +589,16 @@ def test_webmaster_ticks_include_in_menu_in_the_page_editor(env):
     save("off")
     assert _metadata(env, path)["include_in_menu"] is False
     assert _metadata(env, path)["cards"] == HIRING["cards"]
+
+
+@pytest.mark.parametrize("value", [True, False, None])
+def test_continuous_scroll_accepts_true_or_false(value):
+    widget = {} if value is None else {"continuous_scroll": value}
+
+    assert parse_card_data(widget, []).continuous_scroll is bool(value)
+
+
+@pytest.mark.parametrize("value", ["yes", 1, "false"])
+def test_continuous_scroll_refuses_anything_else(value):
+    with pytest.raises(ValueError, match="continuous_scroll"):
+        parse_card_data({"continuous_scroll": value}, [])
