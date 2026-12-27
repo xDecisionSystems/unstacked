@@ -114,26 +114,49 @@ heading changes; a heading in the Home text with the same anchor is renamed to
   does in a page;
 - a draft source page still renders (sources are normally draft helper pages).
 
-**Header menu.** A widget gets a menu entry when its source page's front matter
-sets a short name, at most 40 characters:
+**Header menu.** A widget is listed in the public header menu only when its
+source page's front matter says so. For the hiring widget:
 
 ```yaml
-link_name: Join xDS
+include_in_menu: true   # true or false; absent means false
+link_name: Join xDS     # optional label, at most 40 characters
 ```
 
-The entries follow widget order and link to the widget's section; renaming the
-heading or the link does not change the address. While at least one widget has
-a name, this menu replaces the book menu in the header (and the home page drops
-Previous/Next); with none, the header is the theme's usual one. Widgets with no
-source page (`featured`, `horizontal-rule`) and widgets left out of the public
-site have no entry. Set the name in the page editor's **Header menu link name**
-field, or send `link_name` to `PUT /api/ai/widget-sources/<path>`; an empty
-string removes it, and omitting it keeps it. A text source takes `link_name`
-and `markdown` without `cards`. The menu needs the default `mkdocs` theme.
+The entry reads "Join xDS" and links to `#hiring`, the section named after the
+widget id. Without `link_name` the label is the widget's title (for a text
+widget, its source page's title), so renaming the heading or the label never
+changes the address. Entries follow widget order. Widgets with no source page
+(`featured`, `horizontal-rule`) and widgets left out of the public site have no
+entry. Set the option with the **Include in menu** checkbox in the source
+page's editor, or send `include_in_menu` (and `link_name`; an empty string
+removes it) to `PUT /api/ai/widget-sources/<path>`. Omitted values are kept, and
+a text source takes them without `cards`. Changing them needs write access to
+that source page (for Home's generated sources, to Home). A `link_name` alone
+no longer lists a widget: add `include_in_menu: true`.
+
+**Which menu the header shows** is an admin setting, under Settings → Public
+website → Header menu, or `GET`/`PUT /api/admin/public-site/menu` with
+`{"mode": "..."}`. It is stored as `public_menu` in Home's front matter, and
+saving it rebuilds the public site.
+
+| Mode | Header |
+|---|---|
+| `widgets` (default) | the widget menu; the theme's book menu while no widget is included |
+| `books` | the theme's book menu only |
+| `both` | the widget menu first, then the book menu |
+
+The home page drops Previous/Next whenever the widget menu shows. Both the
+widget menu and the setting need the default `mkdocs` theme.
+
+**Code colouring.** Fenced code blocks that name a language are coloured when
+the page is rendered (Pygments), in the wiki's page view and on the public site.
+The stylesheet ships with the app, so nothing is loaded from another server. If
+`mkdocs.yml` already configures `codehilite` or `pymdownx.highlight` /
+`superfences`, that configuration is used instead.
 
 The filter buttons come from a small script shipped with the site; without
 script they are hidden and every card shows. The public build turns off the
-theme's code highlighting, which would load from a third-party CDN.
+theme's own highlighter, which would load from a third-party CDN.
 
 Optionally, each successful public build can also be pushed to a GitHub Pages
 repository (Settings → Public website → Publish to GitHub Pages, or
@@ -407,7 +430,8 @@ curl "$BASE/api/ai/widget-sources/website/hiring-cards.md" -H "Authorization: Be
 
 `PUT` replaces `widget` and `cards` together (when sent) and keeps the page body unless
 `markdown` is sent. A page it creates is a draft unless `"draft": false` is
-sent. `POST /api/ai/books/{book}/pages` also accepts `widget`, `cards` and `link_name`. In
+sent. `POST /api/ai/books/{book}/pages` also accepts `widget`, `cards`,
+`link_name` and `include_in_menu`. In
 the browser, edit the source page and use **Card widget data**. Both refuse
 anything the widget could not render, including a `target` the writer cannot
 read.

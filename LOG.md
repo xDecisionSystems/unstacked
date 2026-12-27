@@ -10,6 +10,12 @@ how long any entry is.
 
 ---
 
+## 2026-12-26 21:16 UTC — Claude Code
+
+Widget source pages have an `include_in_menu` option (checkbox "Include in menu", API, default false); only ticked widgets are in the public header menu. Admins choose widgets / books / both (Home front matter `public_menu`, `/api/admin/public-site/menu`). Fenced code is coloured at build/render time with Pygments on the public site and in the wiki page view.
+
+Files: app/card_data.py, app/content.py, app/ai_service.py, app/ai_api.py, app/admin_api.py, app/web.py, app/render.py, app/code_highlight.py, app/static/code.css, app/public_widgets.py, app/public_theme/main.html, app/templates/, pyproject.toml, uv.lock, tests/, README.md, LOG.md
+
 ## 2026-12-26 20:38 UTC — Claude Code
 
 Widget source pages can set `link_name` (API, page editor, validated); the public site's header menu is built from those names and links to each widget's section, replacing the book menu when any is set.
@@ -135,13 +141,3 @@ Tests: Ruff and full pytest suite pass (same pre-existing mkdocs-dependent
 failures as before).
 - Files: `app/admin_api.py`, `app/static/style.css`,
   `app/templates/admin.html`, `tests/test_admin_api.py`, `LOG.md`
-
-## 2026-09-16 04:45 UTC — Claude Code
-Widened the Settings token panel: `#tokens-section` was missing the
-`admin-panel-wide` class every other full-width admin section has, so it
-stayed pinned to one column of the 2-column grid and the new token tables
-were clipped at the card edge instead of using the available width or
-falling back to their own scrollbar.
-
-Tests: Focused admin-console/token tests pass.
-- Files: `app/templates/admin.html`, `LOG.md`

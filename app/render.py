@@ -19,6 +19,8 @@ import markdown
 import yaml
 from mkdocs.config import load_config
 
+from app.code_highlight import OPTIONS as CODE_OPTIONS
+from app.code_highlight import configures_highlighting
 from app.paths import UnsafePath, normalize_relative_path
 
 
@@ -242,6 +244,9 @@ class MarkdownRenderer:
         if not normalized_source.endswith(".md"):
             raise ValueError("source path must name a Markdown page")
         extensions, extension_configs = _load_markdown_settings(self.config_path)
+        if not configures_highlighting(extensions):
+            extensions = [*extensions, "codehilite"]
+            extension_configs["codehilite"] = dict(CODE_OPTIONS)
         try:
             renderer = markdown.Markdown(
                 extensions=extensions,

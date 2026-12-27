@@ -20,9 +20,12 @@
   <label for="markdown-editor">Markdown</label>
   <textarea id="markdown-editor" name="markdown">{{ form.markdown }}</textarea>
   {% if editing_path %}
-  <label for="link-name">Header menu link name</label>
+  <input type="hidden" name="include_in_menu" value="off">
+  <label class="checkbox"><input type="checkbox" name="include_in_menu" value="on" {% if form.include_in_menu == 'on' %}checked{% endif %}> Include in menu</label>
+  <p class="tag-help">Only for a widget's source page: the public site's header menu then links to that widget.</p>
+  <label for="link-name">Menu label (optional)</label>
   <input id="link-name" name="link_name" maxlength="40" value="{{ form.link_name or '' }}">
-  <p class="tag-help">Only for a widget's source page: the public site's header menu links to that widget under this name. Leave blank for no menu entry.</p>
+  <p class="tag-help">Leave blank to use the widget's title.</p>
   <details {% if form.card_data %}open{% endif %}>
     <summary>Card widget data</summary>
     <p class="tag-help">Only for pages used by a data-cards or switching-cards widget: YAML with <code>widget</code> (title, text, filters) and <code>cards</code> (title, text, label, date, url, target, filters). Quote dates. See the README for examples.</p>

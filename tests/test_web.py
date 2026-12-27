@@ -2121,3 +2121,19 @@ def test_search_ui_paginates_the_already_filtered_result_set(app_env, client):
     assert '<h2><a href="/pages/search-book/result-20">Result 20</a></h2>' in second.text
     assert '<h2><a href="/pages/search-book/result-00">Result 00</a></h2>' not in second.text
     assert "page=1" in second.text
+
+
+def test_wiki_page_view_colours_fenced_code(app_env, client):
+    app, _settings, admin, _token = app_env
+    content = app.state.content
+    content.create_book("Website", "website", admin)
+    code = "```python\ndef add(a):\n    return a + 1\n```\n"
+    content.create_page("website", "Code", "code", code, [], False, admin)
+    coder = _make_user(app, "coder")
+    _grant(app, coder.id, "website", group_name="coders", can_write=False)
+    _login(client, "coder")
+
+    html = client.get("/pages/website/code").text
+
+    assert '<span class="k">def</span>' in html
+    assert "/static/code.css" in html

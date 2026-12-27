@@ -1270,3 +1270,26 @@ def test_admin_can_build_and_inspect_the_filtered_public_site(app_env, client):
     assert built.status_code == 200
     assert built.json()["last_success_at"] is not None
     assert built.json()["last_error"] is None
+
+
+def test_admin_chooses_the_public_header_menu(app_env, client):
+    app, _settings, _admin, token = app_env
+
+    url = "/api/admin/public-site/menu"
+    assert client.get(url, headers=bearer(token)).json() == {"mode": "widgets"}
+
+    saved = client.put(url, json={"mode": "both"}, headers=bearer(token))
+    assert saved.status_code == 200, saved.text
+    assert client.get(url, headers=bearer(token)).json() == {"mode": "both"}
+    assert app.state.content.read_home_page()[0]["public_menu"] == "both"
+    assert client.put(url, json={"mode": "none"}, headers=bearer(token)).status_code == 422
+
+
+def test_only_an_admin_may_choose_the_public_header_menu(app_env, client):
+    app, settings, _admin, _token = app_env
+    user = _make_user(app, "plain@example.com")
+    token = create_api_token(user, settings)
+
+    url = "/api/admin/public-site/menu"
+    assert client.get(url, headers=bearer(token)).status_code == 403
+    assert client.put(url, json={"mode": "both"}, headers=bearer(token)).status_code == 403

@@ -30,7 +30,7 @@ class CardData:
 
 
 def parse_link_name(value: Any) -> str | None:
-    """A source page's ``link_name``: its widget's short name in the public menu.
+    """A source page's ``link_name``: its widget's optional label in the public menu.
 
     Returns ``None`` when absent and ``""`` when blank; raises ``ValueError``.
     """
@@ -42,6 +42,17 @@ def parse_link_name(value: Any) -> str | None:
     if len(value.strip()) > MAX_LINK_NAME:
         raise ValueError(f"link_name may be at most {MAX_LINK_NAME} characters")
     return value.strip()
+
+
+def parse_include_in_menu(value: Any) -> bool | None:
+    """A source page's ``include_in_menu``: whether its widget is in the public menu.
+
+    Returns ``None`` when absent (which means no); raises ``ValueError``.
+    """
+
+    if value is None or isinstance(value, bool):
+        return value
+    raise ValueError("include_in_menu must be true or false")
 
 
 def parse_card_data(widget: Any, cards: Any) -> CardData:

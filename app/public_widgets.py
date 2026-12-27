@@ -18,7 +18,9 @@ import yaml
 from jinja2 import Environment, FileSystemLoader
 from mkdocs.utils import yaml_load
 
-from app.card_data import parse_link_name
+from app.card_data import parse_include_in_menu, parse_link_name
+from app.code_highlight import OPTIONS as CODE_OPTIONS
+from app.code_highlight import configures_highlighting
 from app.content import ASSETS_ROOT, HOME_PAGE_RELATIVE, ContentError, ContentRepository
 from app.frontmatter_io import parse_page
 from app.home_widgets import RenderedWidget, build_home_widgets
@@ -124,18 +126,30 @@ class _Publication:
             return None
         return _PLACEHOLDER + quote(path) if (self.docs / path).is_file() else None
 
-    def link_name(self, widget: RenderedWidget) -> str | None:
-        """The menu name set on the widget's source page, if any."""
+    def menu_label(self, widget: RenderedWidget, title: str) -> str | None:
+        """The widget's header menu entry; ``None`` unless its source asks for one."""
 
         source = widget.data.get("source")
         if source is None:
             return None
         try:
             metadata, _markdown, _raw = self.content.read_page(source)
-            return parse_link_name(metadata.get("link_name"))
+            if not parse_include_in_menu(metadata.get("include_in_menu")):
+                return None
         except (ContentError, UnsafePath, ValueError) as exc:
             logger.warning("No menu entry for Home widget '%s': %s", widget.id, exc)
             return None
+        try:
+            label = parse_link_name(metadata.get("link_name"))
+        except ValueError as exc:
+            logger.warning("Home widget '%s' is listed under its title: %s", widget.id, exc)
+            label = None
+        # A text widget has no heading of its own, so its page's title serves;
+        # a generated page is only called "Widget: <id>".
+        page_title = str(metadata.get("title") or "")
+        if page_title.startswith("Widget: "):
+            page_title = widget.id.replace("-", " ").replace("_", " ").title()
+        return label or title or page_title or widget.id
 
     def section(self, widget: RenderedWidget) -> dict | None:
         """One widget as template data; ``None`` if there is nothing public to show."""
@@ -198,8 +212,8 @@ def _public_sections(publication: _Publication) -> list[dict]:
     for widget in result.rendered:
         anchor = _anchor(widget.id, taken)
         if section := publication.section(widget):
-            name = publication.link_name(widget)
-            sections.append({**section, "anchor": anchor, "link_name": name})
+            label = publication.menu_label(widget, section["title"])
+            sections.append({**section, "anchor": anchor, "menu_label": label})
     return sections
 
 
@@ -221,6 +235,14 @@ def stage_public_site(
         # The default theme would load highlight.js from a public CDN.
         "theme": {"name": theme_name or "mkdocs", "highlightjs": False},
     }
+    assets = source / "docs" / _ASSET_DIR
+    assets.mkdir()
+    shutil.copy2(_APP / "static" / "code.css", assets / "code.css")
+    config["extra_css"] = [*parent.get("extra_css", []), f"{_ASSET_DIR}/code.css"]
+    extensions = parent.get("markdown_extensions", [])
+    names = [next(iter(item)) if isinstance(item, dict) else item for item in extensions]
+    if not configures_highlighting(names):
+        config["markdown_extensions"] = [*extensions, {"codehilite": dict(CODE_OPTIONS)}]
     sections: list[dict] = []
     if public_books is not None:
         publication = _Publication(content, source / "docs", public_books)
@@ -235,20 +257,19 @@ def stage_public_site(
         html = environment.get_template("widgets.html").render(sections=sections)
         (source / _WIDGETS_FILE).write_text(html, encoding="utf-8")
         shutil.copy2(_APP / "public_hook.py", source / _HOOK_NAME)
-        assets = source / "docs" / _ASSET_DIR
-        assets.mkdir()
         shutil.copy2(_APP / "public_assets" / "widgets.css", assets / "widgets.css")
         shutil.copy2(_APP / "static" / "widget_filters.js", assets / "widgets.js")
         config["hooks"] = [*parent.get("hooks", []), _HOOK_NAME]
-        config["extra_css"] = [*parent.get("extra_css", []), f"{_ASSET_DIR}/widgets.css"]
+        config["extra_css"].append(f"{_ASSET_DIR}/widgets.css")
         config["extra_javascript"] = [
             *parent.get("extra_javascript", []),
             f"{_ASSET_DIR}/widgets.js",
         ]
+    mode = content.home_menu_mode() if public_books is not None else "books"
     menu = [
-        {"name": section["link_name"], "anchor": section["anchor"]}
+        {"name": section["menu_label"], "anchor": section["anchor"]}
         for section in sections
-        if section["link_name"]
+        if section["menu_label"] and mode != "books"
     ]
     # The override fills blocks of the default theme, so no other theme gets it.
     if menu and config["theme"]["name"] == "mkdocs":
@@ -258,6 +279,10 @@ def stage_public_site(
             shutil.copy2(_APP / "public_theme" / name, theme_dir / name)
         shutil.copy2(_APP / "public_assets" / "menu.js", source / "docs" / _ASSET_DIR / "menu.js")
         config["theme"]["custom_dir"] = _THEME_DIR
-        config["extra"] = {**parent.get("extra", {}), "unstacked_menu": menu}
+        config["extra"] = {
+            **parent.get("extra", {}),
+            "unstacked_menu": menu,
+            "unstacked_book_menu": mode == "both",
+        }
         config["extra_javascript"].append(f"{_ASSET_DIR}/menu.js")
     (source / CONFIG_NAME).write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")

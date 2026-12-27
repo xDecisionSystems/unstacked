@@ -42,8 +42,7 @@ print("safe")
 """,
     )
     assert "admonition" in html
-    assert "<pre><code" in html
-    assert "language-python" in html
+    assert '<div class="codehilite">' in html and '<span class="nb">print</span>' in html
     assert "<table>" in html
 
 
