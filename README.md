@@ -300,6 +300,98 @@ A static build serves the file straight from the built site; `/assets/{path}`
 exists only for the live, permission-checked app, where an asset inherits the
 ACL of the book that owns it.
 
+### Card widgets and their source pages
+
+A `data-cards` or `switching-cards` widget reads everything it shows from the
+**front matter** of one Markdown page, its *source*: `widget` (the heading,
+introduction and filter buttons) and `cards`. The page body is not read.
+
+| Key | Fields |
+| --- | --- |
+| `widget` (optional) | `title`, `text` (Markdown), `filters`: at most 20 of `{id, label}`; ids are unique letters, numbers, `-` or `_` |
+| `cards` (required, at most 100) | `title` (required); optional `text` (Markdown), `label`, `date`, `url` (`http`/`https`), `target` (a book `website` or page `website/opening.md`), `filters` (ids from `widget.filters`) |
+
+All values are text, so quote dates (`"2026"`, `"2026-05-01"`): unquoted, YAML
+reads them as a number or a date and the card is refused.
+
+Hiring cards with filters, for example `website/hiring-cards.md`:
+
+```yaml
+widget:
+  title: Join the lab
+  text: We are **recruiting**.
+  filters:
+    - id: graduate
+      label: Graduate
+    - id: undergraduate
+      label: Undergraduate
+cards:
+  - title: PhD research assistant
+    text: Human-AI collaboration and optimization.
+    label: Open position
+    date: "Fall 2027"
+    filters: [graduate]
+  - title: Undergraduate researcher
+    url: https://example.org/apply
+    filters: [undergraduate]
+```
+
+Grant cards, for example `website/grant-cards.md`:
+
+```yaml
+widget:
+  title: Funded projects and grants
+  filters:
+    - id: active
+      label: Active
+    - id: completed
+      label: Completed
+cards:
+  - title: Human-AI Collaboration
+    text: Safer autonomous systems.
+    label: Office of Naval Research
+    date: "2024 to 2027"
+    url: https://www.onr.navy.mil
+    filters: [active]
+  - title: Airspace Modeling
+    label: NASA
+    date: "2021 to 2023"
+    target: website
+    filters: [completed]
+```
+
+**Writing it.** Through the API (a JSON body with the same two keys):
+
+```bash
+# Create (201). Add "base_blob_sha" from the GET to update (200).
+curl -X PUT "$BASE/api/ai/widget-sources/website/hiring-cards.md" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"widget": {"title": "Join the lab"}, "cards": [{"title": "PhD student", "date": "2027"}]}'
+curl "$BASE/api/ai/widget-sources/website/hiring-cards.md" -H "Authorization: Bearer $TOKEN"
+```
+
+`PUT` replaces `widget` and `cards` together and keeps the page body unless
+`markdown` is sent. A page it creates is a draft unless `"draft": false` is
+sent. `POST /api/ai/books/{book}/pages` also accepts `widget` and `cards`. In
+the browser, edit the source page and use **Card widget data**. Both refuse
+anything the widget could not render, including a `target` the writer cannot
+read.
+
+**Connecting it.** In the widget tray, type the page's path under **Source
+page**. A widget keeps the source it names; left blank, saving creates a
+private starter at `widget-sources/home-<id>.md` (for Home). A new source must
+be an existing page the editor can read. A generated path whose book or page
+has since been renamed is generated afresh.
+
+**Permissions.** A source in a book follows that book's permissions, so a Home
+visitor who cannot read the book sees an empty widget. Generated Home sources
+follow Home's permissions; they can be updated by path but are only created by
+saving Home. Removing a widget deletes its generated source only if that file
+holds no `widget` or `cards` data.
+
+`GET /api/ai/content/index.md` returns the Home page and its widget list,
+omitting source paths the caller may not read.
+
 ## LLM workflow
 
 The website serves a maintained [llm-md](https://llm.md/) workflow at

@@ -617,13 +617,24 @@ def test_source_widget_paths_are_generated_from_host_location():
     entries = widget_entries_for_location(
         "research/about.md",
         [
-            {"id": "project-cards", "type": "data-cards", "config": {"source": "ignored.md"}},
+            {"id": "project-cards", "type": "data-cards", "config": {}},
             {"id": "divider", "type": "horizontal-rule", "config": {}},
         ],
     )
 
     assert entries[0]["config"]["source"] == "research/widget-sources/about-project-cards.md"
     assert entries[1]["config"] == {}
+
+
+def test_a_widget_keeps_the_source_it_names_and_rejects_a_malformed_one():
+    widget = {"id": "cards", "type": "data-cards", "config": {"source": "research/cards.md"}}
+
+    assert widget_entries_for_location("index.md", [widget])[0]["config"] == {
+        "source": "research/cards.md"
+    }
+    for source in ("ignored.md", "../x.md", "research/cards", 3):
+        with pytest.raises(ContentError, match="source must be a Markdown page"):
+            widget_entries_for_location("index.md", [{**widget, "config": {"source": source}}])
 
 
 def test_is_widget_source_path_recognizes_every_shape_widget_source_path_generates():

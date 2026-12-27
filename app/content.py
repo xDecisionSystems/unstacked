@@ -402,6 +402,15 @@ Create content deliberately:
 - `POST /api/ai/books` creates a book (admin permission required).
 - `POST /api/ai/books/{book}/pages` creates a page when you have write access
   to the book.
+- `GET /api/ai/content/index.md` returns the Home page and its widgets.
+
+Card widgets (`data-cards`, `switching-cards`) read the `widget` and `cards`
+front matter of a source page, never its body:
+
+- `GET /api/ai/widget-sources/{path}` returns that data and `base_blob_sha`.
+- `PUT /api/ai/widget-sources/{path}` with `{"widget": {...}, "cards": [...]}`
+  creates the page, or updates it when `base_blob_sha` is sent. Dates are
+  strings.
 
 Attach images deliberately:
 
@@ -517,6 +526,24 @@ def is_widget_source_path(relative: str) -> bool:
     return False
 
 
+def is_card_source_path(relative: object) -> bool:
+    """Whether ``relative`` can be a widget source: a book page or widget source."""
+
+    if not isinstance(relative, str) or not relative.endswith(".md"):
+        return False
+    try:
+        if normalize_relative_path(relative) != relative:
+            return False
+    except UnsafePath:
+        return False
+    return path_depth(relative) == 2 or is_widget_source_path(relative)
+
+
+def _holds_card_data(path: Path) -> bool:
+    document = parse_page(path.read_text(encoding="utf-8"), default_title=path.stem)
+    return "cards" in document.metadata or "widget" in document.metadata
+
+
 def _widget_source_dir_and_prefix(location: str) -> tuple[str, str]:
     """Return the (directory, filename-prefix) pair a location's widget sources share.
 
@@ -554,19 +581,31 @@ def widget_source_path(location: str, widget_id: str) -> str:
 
 
 def widget_entries_for_location(location: str, widgets: list) -> list[dict]:
-    """Canonicalize source-backed widgets to their generated Markdown paths."""
+    """Validate widgets and give each source-backed one a Markdown source path.
+
+    A widget keeps the ``source`` it names; one without a source gets the
+    generated path of :func:`widget_source_path`. Whether the caller may use a
+    named source is an authorization question for the transport, not this.
+    """
 
     entries = _validate_widget_entries(widgets)
     result: list[dict] = []
-    source_paths: set[str] = set()
+    generated_paths: set[str] = set()
     for entry in entries:
         config = dict(entry["config"])
         if entry["type"] in SOURCE_WIDGET_TYPES:
-            source = widget_source_path(location, entry["id"])
-            if source in source_paths:
+            generated = widget_source_path(location, entry["id"])
+            if generated in generated_paths:
                 raise ContentError("widget IDs must create unique source filenames")
-            source_paths.add(source)
-            config["source"] = source
+            generated_paths.add(generated)
+            source = config.get("source")
+            if source is None or source == "":
+                config["source"] = generated
+            elif not is_card_source_path(source):
+                raise ContentError(
+                    f"widget '{entry['id']}' source must be a Markdown page "
+                    "such as website/hiring-cards.md"
+                )
         result.append({"id": entry["id"], "type": entry["type"], "config": config})
     return result
 
@@ -583,6 +622,9 @@ def _widget_source_starter(widget_type: str, widget_id: str) -> str:
         )
     return (
         "<!--\n"
+        "Cards are read from this page's front matter, not from this text.\n"
+        "Put YAML like this in the editor's 'Card widget data' field, or send it\n"
+        "to PUT /api/ai/widget-sources/<path>:\n\n"
         "widget:\n"
         f"  title: {widget_id.replace('-', ' ').title()}\n"
         "  text: A short formatted introduction.\n"
@@ -593,7 +635,7 @@ def _widget_source_starter(widget_type: str, widget_id: str) -> str:
         "  - title: Example card\n"
         "    text: Optional **formatted** supporting text.\n"
         "    label: Optional label\n"
-        "    date: 2026\n"
+        '    date: "2026"\n'
         "    filters: [example]\n"
         "-->\n"
     )
@@ -1043,6 +1085,7 @@ class ContentRepository:
         actor: User,
         *,
         card_image: str | None = None,
+        card_data: dict | None = None,
     ) -> CreatedContent:
         parent = self._validate_page_parent(parent)
         slug = make_slug(title, requested_slug)
@@ -1066,7 +1109,9 @@ class ContentRepository:
             normalized_card_image = self._card_image_ref(parent, card_image)
             if normalized_card_image:
                 metadata["card_image"] = normalized_card_image
+            metadata.update(card_data or {})
             serialized = new_page(markdown, metadata)
+            self._check_serialized_size(serialized)
             try:
                 atomic_write_confined(self.docs, page_relative, serialized, overwrite=False)
                 commit = self.git.commit_paths(
@@ -1111,7 +1156,9 @@ class ContentRepository:
                     continue
                 source = entry["config"]["source"]
                 path = safe_join(self.docs, source)
-                if path.exists():
+                # Only the generated path is ever created here: a named source
+                # belongs to its author, under that page's own permissions.
+                if source != widget_source_path(location, entry["id"]) or path.exists():
                     continue
                 path.parent.mkdir(parents=True, exist_ok=True)
                 metadata = {
@@ -1138,7 +1185,9 @@ class ContentRepository:
                     if existing.is_symlink():
                         continue
                     relative = existing.relative_to(self.docs).as_posix()
-                    if relative not in expected_sources:
+                    # Unreferenced but authored card data is kept, never
+                    # silently discarded with its widget.
+                    if relative not in expected_sources and not _holds_card_data(existing):
                         existing.unlink()
                         removed.append(relative)
             if created or removed:
@@ -1174,6 +1223,7 @@ class ContentRepository:
         base_blob_sha: str,
         card_image: str | None | object = _CARD_IMAGE_UNSET,
         widgets: list[dict] | None = None,
+        card_data: dict | None = None,
     ) -> str:
         """Rewrite a page body and its editable metadata as one commit.
 
@@ -1234,10 +1284,22 @@ class ContentRepository:
                                 if key != "card_image"
                             },
                         )
+                if card_data is not None:
+                    # Replaces both card keys; one absent from ``card_data`` is removed.
+                    replaced = ("widget", "cards")
+                    document = replace(
+                        document,
+                        metadata={k: v for k, v in document.metadata.items() if k not in replaced},
+                        raw_metadata={
+                            k: v for k, v in document.raw_metadata.items() if k not in replaced
+                        },
+                    )
+                    metadata.update(card_data)
                 # Repair app metadata a hand-authored page never had, rather than
                 # serializing the nulls the tolerant reader substitutes for it.
                 metadata.update(self._repaired_metadata(document, actor, now))
                 serialized = serialize_page(replace(document, content=markdown), metadata=metadata)
+                self._check_serialized_size(serialized)
                 try:
                     tree.write_text(page_relative, serialized, overwrite=True)
                     return self.git.commit_paths(
@@ -2273,6 +2335,12 @@ class ContentRepository:
             raise ContentError("card image must belong to this page's book")
         self.read_asset(relative)
         return relative
+
+    def _check_serialized_size(self, serialized: str) -> None:
+        """Front matter counts too: an oversized file could be saved but never read."""
+
+        if len(serialized.encode("utf-8")) > self.settings.max_page_bytes:
+            raise ContentError("page exceeds configured size limit")
 
     @staticmethod
     def _atomic_write(path: Path, text: str) -> None:

@@ -25,7 +25,7 @@
         <span class="widget-label">{{ widget.type | capitalize }}</span>
         <span class="widget-id">{{ widget.id }}</span>
         {% if widget.type not in source_widget_types + ['horizontal-rule'] %}<label class="widget-title-label">Title<input type="text" class="widget-title-input" value="{{ widget.get('config', {}).get('title', '') }}" aria-label="Title for the {{ widget.id }} widget"></label>{% endif %}
-        {% if widget.type in source_widget_types %}<span class="widget-id">{{ widget.get('config', {}).get('source', '') }}</span>{% if widget.get('config', {}).get('source') %}<a class="button" href="/pages/{{ widget.get('config', {}).get('source', '').removesuffix('.md') }}/edit">Edit</a>{% endif %}{% if widget.type == 'text' %}<span class="tag-help widget-data-help">This Markdown page is rendered below Home.</span>{% else %}<span class="tag-help widget-data-help">Its title, intro, filters, and cards come from this Markdown file.</span>{% endif %}{% endif %}
+        {% if widget.type in source_widget_types %}<label class="widget-title-label">Source page<input type="text" class="widget-source-input" value="{{ widget.get('config', {}).get('source', '') }}" placeholder="Source created when saved" aria-label="Source page for the {{ widget.id }} widget"></label>{% if widget.get('config', {}).get('source') %}<a class="button" href="/pages/{{ widget.get('config', {}).get('source', '').removesuffix('.md') }}/edit">Edit</a>{% endif %}{% if widget.type == 'text' %}<span class="tag-help widget-data-help">This Markdown page is rendered below Home.</span>{% else %}<span class="tag-help widget-data-help">Its title, intro, filters, and cards come from this Markdown file.</span>{% endif %}{% endif %}
         <div class="widget-move-controls">
           <button type="button" class="widget-move-up" aria-label="Move the {{ widget.type }} widget up">↑</button>
           <button type="button" class="widget-move-down" aria-label="Move the {{ widget.type }} widget down">↓</button>
@@ -166,11 +166,18 @@
       titleLabel.append(titleInput);
     }
 
+    let sourceLabel = null;
     if (SOURCE_BACKED_TYPES.includes(type)) {
-      const sourceNote = document.createElement('span');
-      sourceNote.className = 'widget-id';
-      sourceNote.textContent = source || 'Source created when saved';
-      row.append(sourceNote);
+      sourceLabel = document.createElement('label');
+      sourceLabel.className = 'widget-title-label';
+      sourceLabel.append('Source page');
+      const sourceInput = document.createElement('input');
+      sourceInput.type = 'text';
+      sourceInput.className = 'widget-source-input';
+      sourceInput.value = source;
+      sourceInput.placeholder = 'Source created when saved';
+      sourceInput.setAttribute('aria-label', `Source page for the ${id} widget`);
+      sourceLabel.append(sourceInput);
     }
 
     const moveControls = document.createElement('div');
@@ -195,6 +202,7 @@
 
     row.append(grip, label, idSpan);
     if (titleLabel) row.append(titleLabel);
+    if (sourceLabel) row.append(sourceLabel);
     row.append(moveControls, removeButton);
     return row;
   }
@@ -253,13 +261,14 @@
 
   if (list) {
     list.addEventListener('input', (event) => {
-      const input = event.target.closest('.widget-title-input');
+      const input = event.target.closest('.widget-title-input, .widget-source-input');
       if (!input) return;
       const row = input.closest('.widget-row');
       if (!row) return;
       let config = {};
       try { config = JSON.parse(row.dataset.config || '{}'); } catch (e) { config = {}; }
-      config.title = input.value.trim();
+      const key = input.classList.contains('widget-source-input') ? 'source' : 'title';
+      config[key] = input.value.trim();
       row.dataset.config = JSON.stringify(config);
     });
 

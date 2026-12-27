@@ -1,14 +1,21 @@
 from app.acl import AccessDenied, AuthorizationContext
+from app.card_data import parse_card_data, resolve_card_target
 from app.content import (
     ASSETS_ROOT,
     AssetContent,
+    ContentConflict,
+    ContentError,
     ContentMissing,
     ContentRepository,
     CreatedContent,
     MovedContent,
     StoredAsset,
+    is_card_source_path,
+    is_widget_source_path,
 )
+from app.frontmatter_io import parse_page, serialize_page
 from app.git_backend import Revision
+from app.home_widgets import is_home_widget_source
 from app.paths import make_slug, normalize_relative_path
 from app.search import ContentSearch, SearchPage
 
@@ -96,10 +103,15 @@ class AIContentService:
         tags: list[str],
         draft: bool,
         card_image: str | None = None,
+        widget: object = None,
+        cards: object = None,
     ) -> CreatedContent:
         parent = authorization.require_write(parent)
         target = f"{parent}/{make_slug(title, slug)}.md"
         authorization.reject_orphaned_exact_grant(target)
+        card_data = None
+        if widget is not None or cards is not None:
+            card_data = self.check_card_data(authorization, widget, cards)
         return self.content.create_page(
             parent,
             title,
@@ -109,7 +121,135 @@ class AIContentService:
             draft,
             authorization.user,
             card_image=card_image,
+            card_data=card_data,
         )
+
+    def check_card_data(
+        self, authorization: AuthorizationContext, widget: object, cards: object
+    ) -> dict:
+        """Validate card data to be written and return its front-matter mapping.
+
+        A target the caller cannot read is refused exactly like a missing one,
+        so writing cards cannot be used to discover which paths exist.
+        """
+
+        try:
+            for card in parse_card_data(widget, cards).cards:
+                target = card["target"]
+                if target is None:
+                    continue
+                if not authorization.policy.decide(target).can_read:
+                    kind = "page" if target.endswith(".md") else "book"
+                    raise ValueError(f"card target {kind} could not be read")
+                resolve_card_target(self.content, target)
+        except ValueError as exc:
+            raise ContentError(str(exc)) from exc
+        data = {"cards": cards}
+        if widget is not None:
+            data["widget"] = widget
+        return data
+
+    def read_card_source(self, authorization: AuthorizationContext, path: str) -> dict:
+        path = normalize_relative_path(path)
+        permission_path = "index.md" if is_home_widget_source(path) else path
+        if not authorization.policy.decide(permission_path).can_write:
+            raise ContentMissing("page not found")
+        if not is_card_source_path(path):
+            raise ContentMissing("page not found")
+        metadata, markdown, _raw = self.content.read_page(path)
+        return {
+            "path": path,
+            "title": metadata.get("title"),
+            "draft": metadata.get("draft"),
+            "widget": metadata.get("widget"),
+            "cards": metadata.get("cards"),
+            "markdown": markdown,
+            "base_blob_sha": self.content.page_blob_sha(path),
+        }
+
+    def write_card_source(
+        self,
+        authorization: AuthorizationContext,
+        path: str,
+        *,
+        widget: object,
+        cards: object,
+        markdown: str | None,
+        title: str | None,
+        draft: bool | None,
+        base_blob_sha: str | None,
+    ) -> tuple[bool, str]:
+        """Create or update one card source; return (created, commit).
+
+        Home's generated sources take Home's write permission and can only be
+        updated, since saving Home is what creates them.
+        """
+
+        path = normalize_relative_path(path)
+        home_source = is_home_widget_source(path)
+        authorization.require_write("index.md" if home_source else path)
+        if not is_card_source_path(path):
+            raise ContentError("a card source looks like website/hiring-cards.md")
+        card_data = self.check_card_data(authorization, widget, cards)
+        try:
+            metadata, body, _raw = self.content.read_page(path)
+        except ContentMissing:
+            if home_source or is_widget_source_path(path) or base_blob_sha is not None:
+                raise
+            parent, _, name = path.rpartition("/")
+            slug = name.removesuffix(".md")
+            make_slug(slug, slug)
+            authorization.require_write(parent)
+            authorization.reject_orphaned_exact_grant(path)
+            created = self.content.create_page(
+                parent,
+                title or slug.replace("-", " ").title(),
+                slug,
+                markdown or "",
+                [],
+                True if draft is None else draft,
+                authorization.user,
+                card_data=card_data,
+            )
+            return True, created.commit
+        if base_blob_sha is None:
+            raise ContentConflict("page exists; send its base_blob_sha to update it")
+        if title is not None and title != metadata["title"]:
+            raise ContentError("title can only be set when creating a card source")
+        commit = self.content.update_page(
+            path,
+            body if markdown is None else markdown,
+            metadata["tags"],
+            metadata["draft"] if draft is None else draft,
+            authorization.user,
+            base_blob_sha=base_blob_sha,
+            card_data=card_data,
+        )
+        return False, commit
+
+    def get_home(self, authorization: AuthorizationContext) -> tuple[dict, str, str]:
+        """Read Home, leaving out widget source paths the caller may not read."""
+
+        if not authorization.policy.decide("index.md").can_read:
+            raise ContentMissing("page not found")
+        metadata, markdown, raw = self.content.read_home_page()
+        widgets = metadata.get("widgets")
+        if not isinstance(widgets, list):
+            return metadata, markdown, raw
+        visible = []
+        for widget in widgets:
+            config = widget.get("config") if isinstance(widget, dict) else None
+            source = config.get("source") if isinstance(config, dict) else None
+            if isinstance(source, str) and not is_home_widget_source(source):
+                if not authorization.policy.decide(source).can_read:
+                    config = {k: v for k, v in config.items() if k != "source"}
+                    widget = {**widget, "config": config}
+            visible.append(widget)
+        if visible != widgets:
+            metadata = {**metadata, "widgets": visible}
+            document = parse_page(raw)
+            raw = serialize_page(document, metadata={"widgets": visible})
+        return metadata, markdown, raw
 
     def set_container_tags(
         self, authorization: AuthorizationContext, *, path: str, tags: list[str]

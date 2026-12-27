@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.acl import AuthorizationContext
+from app.card_data import parse_card_data, resolve_card_target
 from app.content import ContentError, ContentRepository
 from app.nav import NavigationError, read_navigation
 from app.paths import UnsafePath, normalize_relative_path, path_depth
@@ -224,106 +225,17 @@ def _render_data_cards(
         metadata, _body, _raw = content.read_page(source)
     except (ContentError, UnsafePath):
         raise ValueError("source page could not be read") from None
-    cards = metadata.get("cards")
-    if not isinstance(cards, list):
-        raise ValueError("source page needs a 'cards' front-matter list")
-    if len(cards) > 100:
-        raise ValueError("source page may list at most 100 cards")
-    widget = metadata.get("widget")
-    if widget is None:
-        widget = {}
-    if not isinstance(widget, dict):
-        raise ValueError("source page 'widget' must be a mapping")
-    widget_title = widget.get("title")
-    intro_text = widget.get("text")
-    for name, value in (("title", widget_title), ("text", intro_text)):
-        if value is not None and not isinstance(value, str):
-            raise ValueError(f"widget {name} must be text")
-    raw_filters = widget.get("filters", [])
-    if not isinstance(raw_filters, list):
-        raise ValueError("widget filters must be a list")
-    if len(raw_filters) > 20:
-        raise ValueError("widget may have at most 20 filters")
-    filters: list[dict[str, str]] = []
-    filter_ids: set[str] = set()
-    for item in raw_filters:
-        if not isinstance(item, dict):
-            raise ValueError("each widget filter must be a mapping")
-        filter_id = item.get("id")
-        filter_label = item.get("label")
-        if (
-            not isinstance(filter_id, str)
-            or not filter_id
-            or not filter_id.replace("-", "").replace("_", "").isalnum()
-            or filter_id in filter_ids
-        ):
-            raise ValueError("widget filters need unique letter, number, dash, or underscore ids")
-        if not isinstance(filter_label, str) or not filter_label.strip():
-            raise ValueError("widget filters need labels")
-        filter_ids.add(filter_id)
-        filters.append({"id": filter_id, "label": filter_label.strip()})
-
+    data = parse_card_data(metadata.get("widget"), metadata.get("cards"))
     items: list[dict[str, str | list[str] | None]] = []
-    for card in cards:
-        if not isinstance(card, dict):
-            raise ValueError("each card must be a mapping")
-        title = card.get("title")
-        text = card.get("text")
-        label = card.get("label")
-        date = card.get("date")
-        url = card.get("url")
-        target = card.get("target")
-        card_filters = card.get("filters", [])
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("each card needs a title")
-        for name, value in (("text", text), ("label", label), ("date", date)):
-            if value is not None and not isinstance(value, str):
-                raise ValueError(f"card {name} values must be text")
-        if not isinstance(card_filters, list) or not all(
-            isinstance(value, str) for value in card_filters
-        ):
-            raise ValueError("card filters must be a list of filter ids")
-        if unknown_filters := set(card_filters) - filter_ids:
-            raise ValueError(f"card uses unknown filter '{sorted(unknown_filters)[0]}'")
-        if url is not None and (not isinstance(url, str) or not url.startswith(("https://", "http://"))):
-            raise ValueError("card links must use http or https")
-        target_url: str | None = None
+    for card in data.cards:
+        target = card.pop("target")
+        card["target_url"] = None
         if target is not None:
-            if not isinstance(target, str):
-                raise ValueError("card targets must be book or page paths")
-            try:
-                normalized_target = normalize_relative_path(target)
-            except UnsafePath as exc:
-                raise ValueError("card targets must be book or page paths") from exc
-            if normalized_target.endswith(".md"):
-                if path_depth(normalized_target) != 2:
-                    raise ValueError("page targets must look like research/project.md")
-                try:
-                    content.read_page(normalized_target)
-                except (ContentError, UnsafePath):
-                    raise ValueError("card target page could not be read") from None
-                if authorization.policy.decide(normalized_target).can_read:
-                    target_url = f"/pages/{normalized_target.removesuffix('.md')}"
-            else:
-                if path_depth(normalized_target) != 1:
-                    raise ValueError("book targets must be a book path")
-                try:
-                    read_navigation(content.docs / normalized_target / ".pages")
-                except NavigationError:
-                    raise ValueError("card target book could not be read") from None
-                if authorization.policy.decide(normalized_target).can_read:
-                    target_url = f"/books/{normalized_target}"
-        items.append(
-            {
-                "title": title.strip(),
-                "text": text.strip() if isinstance(text, str) else None,
-                "label": label.strip() if isinstance(label, str) else None,
-                "date": date.strip() if isinstance(date, str) else None,
-                "url": url,
-                "target_url": target_url,
-                "filters": card_filters,
-            }
-        )
+            url = resolve_card_target(content, target)
+            if authorization.policy.decide(target).can_read:
+                card["target_url"] = url
+        items.append(card)
+    widget_title, intro_text, filters = data.title, data.text, data.filters
     # Old layouts stored the heading and text on the widget entry itself.
     # Keep that small fallback so existing Home pages remain readable, but
     # newly-authored data-card widgets place all display data in this source.

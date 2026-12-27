@@ -3,6 +3,7 @@ document.querySelectorAll('[data-widget-tray]').forEach((tray) => {
   const field = tray.querySelector('[data-widgets-json]');
   const type = tray.querySelector('[data-widget-type]');
   const widgetId = tray.querySelector('[data-widget-id]');
+  const widgetSource = tray.querySelector('[data-widget-source-input]');
   const widgetIdError = tray.querySelector('[data-widget-id-error]');
   const error = tray.querySelector('[data-widget-error]');
   const entries = () => [...list.children].map((row) => JSON.parse(row.dataset.widget));
@@ -36,8 +37,11 @@ document.querySelectorAll('[data-widget-tray]').forEach((tray) => {
     const id = widgetId.value.trim();
     if (!id) { showError('Enter a Widget ID so this widget and its source file are easy to identify.'); return; }
     if (!validateWidgetId()) return;
-    addRow({ id, type: type.value, config: {} });
+    const source = widgetSource.value.trim();
+    const config = source && type.value !== 'horizontal-rule' ? { source } : {};
+    addRow({ id, type: type.value, config });
     widgetId.value = '';
+    widgetSource.value = '';
     widgetIdError.hidden = true;
   });
   widgetId.addEventListener('input', validateWidgetId);
