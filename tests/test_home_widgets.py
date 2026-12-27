@@ -241,6 +241,7 @@ def test_data_cards_widget_reads_generic_cards_from_one_markdown_page(app_env):
             "date": "Aug 2021",
             "url": "https://www.onr.navy.mil",
             "target_url": "/books/research",
+            "target_path": "research",
             "filters": ["research"],
         }
     ]

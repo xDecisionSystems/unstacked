@@ -2,6 +2,8 @@ document.querySelectorAll('.data-cards-widget').forEach((widget) => {
   const buttons = widget.querySelectorAll('.data-card-filter');
   const cards = widget.querySelectorAll('[data-card-filters]');
   const empty = widget.querySelector('[data-card-empty]');
+  // The public site ships the buttons hidden, so they only appear with script.
+  widget.querySelector('.data-card-filters')?.removeAttribute('hidden');
   buttons.forEach((button) => button.addEventListener('click', () => {
     const selected = button.dataset.cardFilter;
     let visible = 0;

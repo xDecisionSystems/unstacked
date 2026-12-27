@@ -230,6 +230,8 @@ def _render_data_cards(
     for card in data.cards:
         target = card.pop("target")
         card["target_url"] = None
+        # The stored path, so the public build can drop cards it must not show.
+        card["target_path"] = target
         if target is not None:
             url = resolve_card_target(content, target)
             if authorization.policy.decide(target).can_read:
