@@ -44,7 +44,7 @@ from app import branding, mailer, smtp_config, theme, theme_config
 from app.acl import AccessDenied, AuthorizationContext
 from app.assets import AssetTooLarge, UnsupportedAsset, detect_image
 from app.auth import client_identifier, hash_password, revoke_all_api_tokens
-from app.card_data import CARD_DATA_KEYS
+from app.card_data import CARD_DATA_KEYS, parse_link_name
 from app.content import (
     SOURCE_WIDGET_TYPES,
     ContentConflict,
@@ -552,6 +552,20 @@ def _submitted_card_data(
     return request.app.state.ai_service.check_card_data(
         authorization, data.get("widget"), data.get("cards")
     )
+
+
+def _link_name_field(metadata: dict) -> str:
+    value = metadata.get("link_name")
+    return value if isinstance(value, str) else ""
+
+
+def _submitted_link_name(form: dict[str, str], metadata: dict) -> str | None:
+    """The editor's link name field; ``None`` leaves it unchanged."""
+
+    submitted = form.get("link_name")
+    if submitted is None or submitted == _link_name_field(metadata):
+        return None
+    return parse_link_name(submitted)
 
 
 def _card_data_yaml(metadata: dict) -> str:
@@ -1267,6 +1281,7 @@ def _editor_context(
             "parent": path.rsplit("/", 1)[0],
             "card_image": str(metadata.get("card_image") or ""),
             "card_data": _card_data_yaml(metadata),
+            "link_name": _link_name_field(metadata),
             "widgets": metadata.get("widgets") if isinstance(metadata.get("widgets"), list) else [],
         }
     elif form is not None and "widgets" not in form:
@@ -1534,6 +1549,7 @@ async def save_page(
                 "card_image": form.get("card_image") or None,
                 "widgets": widgets,
                 "card_data": _submitted_card_data(request, authorization, target, form),
+                "link_name": _submitted_link_name(form, metadata),
             }
             fields = (
                 form.get("markdown", ""),

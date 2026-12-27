@@ -114,6 +114,23 @@ heading changes; a heading in the Home text with the same anchor is renamed to
   does in a page;
 - a draft source page still renders (sources are normally draft helper pages).
 
+**Header menu.** A widget gets a menu entry when its source page's front matter
+sets a short name, at most 40 characters:
+
+```yaml
+link_name: Join xDS
+```
+
+The entries follow widget order and link to the widget's section; renaming the
+heading or the link does not change the address. While at least one widget has
+a name, this menu replaces the book menu in the header (and the home page drops
+Previous/Next); with none, the header is the theme's usual one. Widgets with no
+source page (`featured`, `horizontal-rule`) and widgets left out of the public
+site have no entry. Set the name in the page editor's **Header menu link name**
+field, or send `link_name` to `PUT /api/ai/widget-sources/<path>`; an empty
+string removes it, and omitting it keeps it. A text source takes `link_name`
+and `markdown` without `cards`. The menu needs the default `mkdocs` theme.
+
 The filter buttons come from a small script shipped with the site; without
 script they are hidden and every card shows. The public build turns off the
 theme's code highlighting, which would load from a third-party CDN.
@@ -388,9 +405,9 @@ curl -X PUT "$BASE/api/ai/widget-sources/website/hiring-cards.md" \
 curl "$BASE/api/ai/widget-sources/website/hiring-cards.md" -H "Authorization: Bearer $TOKEN"
 ```
 
-`PUT` replaces `widget` and `cards` together and keeps the page body unless
+`PUT` replaces `widget` and `cards` together (when sent) and keeps the page body unless
 `markdown` is sent. A page it creates is a draft unless `"draft": false` is
-sent. `POST /api/ai/books/{book}/pages` also accepts `widget` and `cards`. In
+sent. `POST /api/ai/books/{book}/pages` also accepts `widget`, `cards` and `link_name`. In
 the browser, edit the source page and use **Card widget data**. Both refuse
 anything the widget could not render, including a `target` the writer cannot
 read.

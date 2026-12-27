@@ -1,0 +1,27 @@
+{#- Public build only: the header menu is made of the Home widgets' link names.
+    MkDocs does not autoescape, so every value from content is escaped here. -#}
+{% extends "base.html" %}
+
+{%- block site_name %}
+{{ super() }}
+{#- The theme adds the phone menu button only when it has pages to list. #}
+{%- if not (nav|length>1 or (page and (page.next_page or page.previous_page)) or config.repo_url) %}
+<button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar-collapse" aria-controls="navbar-collapse" aria-expanded="false" aria-label="Toggle navigation">
+    <span class="navbar-toggler-icon"></span>
+</button>
+{%- endif %}
+{%- endblock %}
+
+{%- block site_nav %}
+{%- set home = "" if page and page.is_homepage else ((nav.homepage.url|url).rstrip("/") ~ "/").replace("/./", "/") %}
+<ul class="nav navbar-nav unstacked-menu">
+{%- for entry in config.extra.unstacked_menu %}
+    <li class="nav-item"><a class="nav-link" href="{{ home }}#{{ entry.anchor|e }}">{{ entry.name|e }}</a></li>
+{%- endfor %}
+</ul>
+{%- endblock %}
+
+{#- Previous/Next walk the books; they only crowd the home page's menu. #}
+{%- block next_prev %}
+{%- if not (page and page.is_homepage) %}{{ super() }}{% endif %}
+{%- endblock %}

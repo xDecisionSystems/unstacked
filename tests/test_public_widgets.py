@@ -176,3 +176,84 @@ def test_widget_anchor_wins_over_a_body_heading_with_the_same_id(site):
 
     assert html.count('id="hiring"') == 1
     assert '<h2 id="hiring-text">' in html and 'href="#hiring-text"' in html
+
+
+def menu(html):
+    """The (link text, href) pairs of the widget menu in the page header."""
+
+    match = re.search(r'<ul class="nav navbar-nav unstacked-menu">.*?</ul>', html, re.S)
+    if not match:
+        return []
+    return [
+        (text.strip(), href)
+        for href, text in re.findall(r'href="([^"]*)">([^<]*)</a>', match.group(0))
+    ]
+
+
+def test_header_menu_follows_widget_order_and_names(site):
+    join = site.source("hiring-cards", link_name="Join xDS", **CARDS)
+    about = site.source("about", "## About the lab", link_name="About <us>")
+    unnamed = site.source("news", "News.")
+    broken = site.source("odd", "Odd.", link_name=["not", "text"])
+    site.widgets(
+        [
+            widget("about", "text", source=about),
+            widget("news", "text", source=unnamed),
+            widget("hiring", "switching-cards", source=join),
+            widget("odd", "text", source=broken),
+            widget("picks", "featured", title="Nothing public"),
+        ]
+    )
+
+    html = site.build()
+
+    assert menu(html) == [("About &lt;us&gt;", "#about"), ("Join xDS", "#hiring")]
+    assert "<h2>Join the Lab</h2>" in section(html, "hiring")
+    assert 'id="news"' in html and 'id="odd"' in html
+    # Every page carries the menu, pointing back at the home page's sections.
+    inner = (site.destination / "website" / "apply" / "index.html").read_text("utf-8")
+    assert menu(inner)[1] == ("Join xDS", "../../#hiring")
+    missing = (site.destination / "404.html").read_text("utf-8")
+    assert menu(missing)[1] == ("Join xDS", "/#hiring")
+
+
+def test_anchor_survives_new_title_and_link_name(site):
+    source = site.source("hiring-cards", link_name="Join xDS", **CARDS)
+    site.widgets([widget("hiring", "data-cards", source=source)])
+    assert menu(site.build()) == [("Join xDS", "#hiring")]
+
+    site.front_matter(source, link_name="Careers", widget={"title": "Work here"})
+    site.front_matter(source, cards=[])
+
+    html = site.build()
+    assert menu(html) == [("Careers", "#hiring")]
+    assert "Work here" in section(html, "hiring")
+
+
+def test_without_link_names_the_theme_menu_is_unchanged(site):
+    source = site.source("hiring-cards", **CARDS)
+    site.widgets([widget("hiring", "data-cards", source=source)])
+
+    html = site.build()
+
+    assert not menu(html)
+    assert "dropdown-toggle" in html  # the theme's book menu
+
+
+def test_named_widget_menu_replaces_book_menu_and_works_with_only_home(site):
+    source = site.source("hiring-cards", link_name="Join xDS", **CARDS)
+    site.widgets([widget("hiring", "data-cards", source=source)])
+    assert "dropdown-toggle" not in site.build()
+
+    # Home is the only public page: the phone menu button must still exist.
+    site.content.set_subtree_public("website", False, site.admin)
+    widgets = [widget("about", "text", source="widget-sources/home-about.md")]
+    site.widgets(widgets)
+    site.content.ensure_widget_sources("index.md", widgets, site.admin)
+    site.front_matter("widget-sources/home-about.md", link_name="About")
+    file = site.content.docs / "widget-sources" / "home-about.md"
+    file.write_text(file.read_text("utf-8") + "Hello.\n", "utf-8")
+
+    html = site.build()
+    assert menu(html) == [("About", "#about")]
+    assert html.count('data-bs-target="#navbar-collapse"') == 1

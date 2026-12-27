@@ -389,3 +389,100 @@ def test_home_hides_source_paths_the_reader_may_not_read(env):
         assert response.status_code == 200
         assert "private/secret" not in response.text
         assert "hiring" in response.text
+
+
+# -- header menu link names --------------------------------------------------
+
+
+def _metadata(env, path):
+    metadata, _markdown, _raw = env["content"].read_page(path)
+    return metadata
+
+
+def test_webmaster_sets_keeps_and_removes_a_link_name_through_the_api(env):
+    path = "website/hiring-cards.md"
+    created = _put(env, path, {**HIRING, "link_name": "  Join xDS  "})
+    assert created.status_code == 201
+    assert _metadata(env, path)["link_name"] == "Join xDS"
+
+    # A client that does not know the key leaves it alone.
+    sha = env["client"].get(f"/api/ai/widget-sources/{path}", headers=env["webmaster"]).json()
+    assert sha["link_name"] == "Join xDS"
+    updated = _put(env, path, {**HIRING, "base_blob_sha": sha["base_blob_sha"]})
+    assert updated.status_code == 200
+    assert _metadata(env, path)["link_name"] == "Join xDS"
+
+    sha = env["content"].page_blob_sha(path)
+    assert _put(env, path, {"link_name": "", "base_blob_sha": sha}).status_code == 200
+    metadata = _metadata(env, path)
+    assert "link_name" not in metadata
+    assert metadata["cards"] == HIRING["cards"]
+
+
+def test_link_name_can_be_set_on_a_text_source_without_card_data(env):
+    path = "website/about.md"
+    response = _put(env, path, {"markdown": "About.", "link_name": "About"})
+
+    assert response.status_code == 201
+    metadata = _metadata(env, path)
+    assert metadata["link_name"] == "About"
+    assert "cards" not in metadata
+
+
+@pytest.mark.parametrize("bad", ["x" * 41, "two\nlines", ["list"]])
+def test_invalid_link_names_are_refused(env, bad):
+    response = _put(env, "website/hiring-cards.md", {**HIRING, "link_name": bad})
+
+    assert response.status_code in {400, 422}
+    assert not (env["content"].docs / "website" / "hiring-cards.md").exists()
+
+
+def test_a_reader_cannot_set_a_link_name(env):
+    _put(env, "website/hiring-cards.md", HIRING)
+    sha = env["content"].page_blob_sha("website/hiring-cards.md")
+
+    body = {"link_name": "Mine", "base_blob_sha": sha}
+    assert _put(env, "website/hiring-cards.md", body, who="reader").status_code in {403, 404}
+    assert "link_name" not in _metadata(env, "website/hiring-cards.md")
+
+
+def test_page_create_accepts_a_link_name(env):
+    response = env["client"].post(
+        "/api/ai/books/website/pages",
+        json={"title": "News", "slug": "news", "markdown": "News.", "link_name": "News"},
+        headers=env["webmaster"],
+    )
+
+    assert response.status_code == 201
+    assert _metadata(env, "website/news.md")["link_name"] == "News"
+
+
+def test_webmaster_edits_the_link_name_in_the_page_editor(env):
+    path = "website/hiring-cards.md"
+    _put(env, path, {**HIRING, "link_name": "Join"})
+    client = env["client"]
+    _login(client, "webmaster")
+
+    def save(**fields):
+        editor = client.get("/pages/website/hiring-cards/edit")
+        sha = re.search(r'name="base_blob_sha" value="([0-9a-f]+)"', editor.text).group(1)
+        data = {"csrf_token": _csrf_from(editor.text), "base_blob_sha": sha, "markdown": "Body."}
+        return editor, client.post(
+            "/pages/website/hiring-cards/edit",
+            data={**data, **fields},
+            follow_redirects=False,
+        )
+
+    editor, response = save(link_name="Careers")
+    assert re.search(r'name="link_name"[^>]*value="Join"', editor.text)
+    assert response.status_code == 303
+    assert _metadata(env, path)["link_name"] == "Careers"
+
+    _editor, response = save(link_name="x" * 41)
+    assert response.status_code != 303
+    assert _metadata(env, path)["link_name"] == "Careers"
+
+    _editor, response = save(link_name="")
+    assert response.status_code == 303
+    assert "link_name" not in _metadata(env, path)
+    assert _metadata(env, path)["cards"] == HIRING["cards"]

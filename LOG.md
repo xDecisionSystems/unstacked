@@ -10,6 +10,12 @@ how long any entry is.
 
 ---
 
+## 2026-12-26 20:38 UTC — Claude Code
+
+Widget source pages can set `link_name` (API, page editor, validated); the public site's header menu is built from those names and links to each widget's section, replacing the book menu when any is set.
+
+Files: app/card_data.py, app/content.py, app/ai_service.py, app/ai_api.py, app/web.py, app/templates/editor.html, app/public_widgets.py, app/public_theme/, app/public_assets/menu.js, tests/test_public_widgets.py, tests/test_card_sources.py, README.md, LOG.md
+
 ## 2026-12-26 20:23 UTC — Claude Code
 
 The public site now renders the Home widgets as anchored sections, filtered for an anonymous visitor (private, draft or missing targets are dropped), with shipped CSS/JS; the theme's CDN highlight.js is off in the public build.
@@ -139,15 +145,3 @@ falling back to their own scrollbar.
 
 Tests: Focused admin-console/token tests pass.
 - Files: `app/templates/admin.html`, `LOG.md`
-
-## 2026-09-16 04:35 UTC — Claude Code
-Converted the Settings token panels ("My tokens" and "All tokens (every
-user)") from flat `<article>` rows to real `<table>` markup with column
-headers (User where applicable, Description, Issued, Expires, Status,
-Action), per the user's request. Added a small reusable `.data-table`
-style rather than repurposing the centered-text permission-matrix table.
-
-Tests: Focused admin-console/token tests pass; full pytest suite green
-(one unrelated pre-existing flaky test reproduced failing once, passed on
-rerun in isolation and as part of the full file).
-- Files: `app/templates/admin.html`, `app/static/style.css`, `LOG.md`
